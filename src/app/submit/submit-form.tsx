@@ -91,7 +91,7 @@ export function SubmitForm({ today }: { today: string }) {
             maxLength={MAX_BODY}
             rows={14}
             placeholder="Paste the full copy, including the fine print and disclosures."
-            className="min-h-72 font-mono text-[13px] leading-relaxed"
+            className="min-h-72 text-sm leading-relaxed"
           />
           <p className={cn("text-right text-xs tabular-nums", body.length > MAX_BODY * 0.9 ? "text-amber-700" : "text-muted-foreground")}>
             {body.length.toLocaleString()} / {MAX_BODY.toLocaleString()}

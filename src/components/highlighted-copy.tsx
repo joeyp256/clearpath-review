@@ -37,7 +37,8 @@ function renderText(text: string) {
 
 /** Jumps to a flag card and briefly rings it. */
 function focusFlag(id: string) {
-  const card = document.getElementById(`flag-${id}`);
+  // A card can hold several matches of one rule; it lists all their ids.
+  const card = document.querySelector<HTMLElement>(`[data-flag-ids~="${CSS.escape(id)}"]`);
   if (!card) return;
   card.scrollIntoView({ behavior: "smooth", block: "center" });
   card.dataset.focused = "true";
@@ -54,7 +55,7 @@ export function HighlightedCopy({ body, spans }: { body: string; spans: CopySpan
   const segments = segmentText(body, spans);
 
   return (
-    <div className="font-mono text-[13px] leading-relaxed break-words whitespace-pre-wrap">
+    <div className="text-sm leading-relaxed break-words whitespace-pre-wrap">
       {segments.map((seg) => {
         const active = seg.spans.filter((s) => status.get(s.id) !== "dismissed");
         const top = active[0] ?? seg.spans[0];

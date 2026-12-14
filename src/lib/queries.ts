@@ -87,14 +87,14 @@ async function withVerdicts(rows: QueueRow[]): Promise<QueueItem[]> {
   if (rows.length === 0) return [];
   const { data, error } = await db()
     .from("flags")
-    .select("version_id, severity, status")
+    .select("version_id, rule_id, severity, status")
     .in(
       "version_id",
       rows.map((r) => r.latest_version_id),
     );
   if (error) fail("flags", error);
 
-  const byVersion = new Map<string, { severity: Severity; status: FlagStatus }[]>();
+  const byVersion = new Map<string, { rule_id: string; severity: Severity; status: FlagStatus }[]>();
   for (const f of data) {
     const list = byVersion.get(f.version_id) ?? [];
     list.push(f);

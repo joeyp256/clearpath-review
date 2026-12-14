@@ -17,7 +17,7 @@ async function Submissions() {
   if (viewer.role !== "marketer") {
     return (
       <EmptyState>
-        This page lists a marketer&apos;s own submissions. Switch to <strong>Marketer</strong> in the header to see it.
+        This page lists a marketer&apos;s own submissions. Switch to <strong>Marketer</strong> in the sidebar to see it.
       </EmptyState>
     );
   }

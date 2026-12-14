@@ -138,7 +138,7 @@ export function DecisionPanel({
 }
 
 /** Confirm (a real problem that needs a copy change) or dismiss one open flag. Stored as "accepted". */
-export function FlagActions({ assetId, flagId, severity }: { assetId: string; flagId: string; severity: Severity }) {
+export function FlagActions({ assetId, flagIds, severity }: { assetId: string; flagIds: string[]; severity: Severity }) {
   const { pending, error, perform } = useAction();
   const [dismissing, setDismissing] = useState(false);
   const [reason, setReason] = useState("");
@@ -168,7 +168,7 @@ export function FlagActions({ assetId, flagId, severity }: { assetId: string; fl
           <Button
             size="sm"
             disabled={pending || (needsReason && !reason.trim())}
-            onClick={() => perform(() => resolveFlag({ assetId, flagId, decision: "dismissed", note: reason }))}
+            onClick={() => perform(() => resolveFlag({ assetId, flagIds, decision: "dismissed", note: reason }))}
           >
             {pending ? "Saving…" : "Dismiss flag"}
           </Button>
@@ -185,7 +185,7 @@ export function FlagActions({ assetId, flagId, severity }: { assetId: string; fl
           size="sm"
           variant="outline"
           disabled={pending}
-          onClick={() => perform(() => resolveFlag({ assetId, flagId, decision: "accepted", note: "" }))}
+          onClick={() => perform(() => resolveFlag({ assetId, flagIds, decision: "accepted", note: "" }))}
         >
           Confirm issue
         </Button>

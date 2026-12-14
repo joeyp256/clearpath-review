@@ -22,7 +22,7 @@ const Text = (empty: string) =>
 
 async function asReviewer(): Promise<Viewer | ActionResult> {
   const viewer = await getViewer();
-  return viewer.role === "reviewer" ? viewer : { error: "Only reviewers can do this. Switch to Reviewer in the header." };
+  return viewer.role === "reviewer" ? viewer : { error: "Only reviewers can do this. Switch to Reviewer in the sidebar." };
 }
 
 function isViewer(v: Viewer | ActionResult): v is Viewer {
@@ -53,7 +53,8 @@ export async function assignToMe(assetId: string): Promise<ActionResult> {
 
 const ResolveInput = z.object({
   assetId: Id,
-  flagId: Id,
+  /** Every match of one rule; the reviewer decides once for all of them. */
+  flagIds: z.array(Id).min(1).max(20),
   decision: z.enum(["accepted", "dismissed"]),
   note: z.string().trim().max(MAX_TEXT, `Keep it under ${MAX_TEXT.toLocaleString()} characters.`),
 });
@@ -63,8 +64,18 @@ export async function resolveFlag(input: z.input<typeof ResolveInput>): Promise<
   if (!parsed.success) return invalid(parsed);
   const viewer = await asReviewer();
   if (!isViewer(viewer)) return viewer;
-  const { assetId, flagId, decision, note } = parsed.data;
-  return run(assetId, "resolve_flag", { p_actor: viewer.id, p_flag: flagId, p_decision: decision, p_note: note || null });
+  const { assetId, flagIds, decision, note } = parsed.data;
+  // One call per match. Each is checked and audited on its own; if one fails
+  // (e.g. someone else resolved it first), the rest stop and the error shows.
+  for (const flagId of flagIds) {
+    const { error } = await db().rpc("resolve_flag", { p_actor: viewer.id, p_flag: flagId, p_decision: decision, p_note: note || null });
+    if (error) return { error: userMessage(error) };
+  }
+  revalidatePath("/queue");
+  revalidatePath("/my-submissions");
+  revalidatePath(`/assets/${assetId}`);
+  refresh();
+  return {};
 }
 
 const DecisionInput = z.object({ assetId: Id, versionId: Id });

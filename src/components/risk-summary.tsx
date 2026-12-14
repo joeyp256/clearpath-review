@@ -10,7 +10,7 @@ export function RiskSummary({ flags }: { flags: Flag[] }) {
   const missing = flags
     .filter((f) => f.start_offset === null && f.status !== "dismissed" && f.severity !== "info")
     .map((f) => missingLabel(f.rule_id));
-  const dismissed = flags.filter((f) => f.status === "dismissed").length;
+  const dismissed = new Set(flags.filter((f) => f.status === "dismissed").map((f) => f.rule_id)).size;
 
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">

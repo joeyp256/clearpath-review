@@ -49,7 +49,7 @@ export function ResubmitForm({
             rows={14}
             aria-invalid={errors.body ? true : undefined}
             aria-describedby={errors.body ? "body-error" : undefined}
-            className="min-h-72 font-mono text-[13px] leading-relaxed"
+            className="min-h-72 text-sm leading-relaxed"
           />
           <div className="flex justify-between gap-3 text-xs">
             {errors.body ? (

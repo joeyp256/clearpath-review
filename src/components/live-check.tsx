@@ -11,6 +11,7 @@ import type { Channel, ProductType } from "@/lib/domain";
 import { flagDisplay } from "@/lib/flag-display";
 import { runRules, type RuleFlag } from "@/lib/rules";
 import { tallyFlags, tallyLabel, verdictOf } from "@/lib/verdict";
+import { groupFlags, groupQuotes } from "@/lib/flag-groups";
 
 export function useLiveRules(body: string, product: ProductType | "", channel: Channel | "") {
   const deferredBody = useDeferredValue(body);
@@ -39,7 +40,8 @@ export function LiveCheck({ flags, stale, emptyText }: { flags: RuleFlag[] | nul
 }
 
 function LiveResults({ flags, stale }: { flags: RuleFlag[]; stale: boolean }) {
-  const tally = tallyFlags(flags.map((f) => ({ severity: f.severity, status: "open" as const })));
+  const tally = tallyFlags(flags.map((f) => ({ rule_id: f.rule_id, severity: f.severity, status: "open" as const })));
+  const issues = new Set(flags.map((f) => f.rule_id)).size;
   const verdict = verdictOf(tally);
   const located = flags.filter((f) => f.start_offset !== null);
   const missing = flags.filter((f) => f.start_offset === null);
@@ -51,11 +53,11 @@ function LiveResults({ flags, stale }: { flags: RuleFlag[]; stale: boolean }) {
         <span className="text-sm text-muted-foreground">{tallyLabel(tally)}</span>
       </div>
       <p className="text-sm">
-        {flags.length === 0
+        {issues === 0
           ? "No issues found. Compliance will still review it."
-          : flags.length === 1
+          : issues === 1
             ? "1 issue found. Fix it now or submit anyway."
-            : `${flags.length} issues found. Fix them now or submit anyway.`}
+            : `${issues} issues found. Fix them now or submit anyway.`}
       </p>
       {located.length ? <LiveGroup title="In your copy" flags={located} /> : null}
       {missing.length ? <LiveGroup title="Missing disclosures" flags={missing} /> : null}
@@ -68,8 +70,8 @@ function LiveGroup({ title, flags }: { title: string; flags: RuleFlag[] }) {
     <section className="space-y-2">
       <h3 className="text-sm font-medium">{title}</h3>
       <ul className="space-y-2">
-        {flags.map((f) => (
-          <LiveFlagItem key={`${f.rule_id}:${f.start_offset}`} flag={f} />
+        {groupFlags(flags.map((f) => ({ ...f, status: "open" }))).map((group) => (
+          <LiveFlagItem key={group[0].rule_id} flag={group[0]} quotes={groupQuotes(group)} />
         ))}
       </ul>
     </section>
@@ -77,7 +79,21 @@ function LiveGroup({ title, flags }: { title: string; flags: RuleFlag[] }) {
 }
 
 /** One pre-check result. `tag` marks it (e.g. "New"); `note` replaces the fix line; `muted` greys it out. */
-export function LiveFlagItem({ flag, tag, note, muted }: { flag: RuleFlag; tag?: string; note?: React.ReactNode; muted?: boolean }) {
+export function LiveFlagItem({
+  flag,
+  quotes,
+  tag,
+  note,
+  muted,
+}: {
+  flag: RuleFlag;
+  /** Every match of this rule; defaults to the flag's own. */
+  quotes?: string[];
+  tag?: string;
+  note?: React.ReactNode;
+  muted?: boolean;
+}) {
+  const shown = quotes ?? (flag.matched_text ? [flag.matched_text] : []);
   const display = flagDisplay(flag.rule_id);
   return (
     <li className={cn("space-y-1.5 rounded-lg border p-3", muted && "bg-muted/40 text-muted-foreground")}>
@@ -85,9 +101,13 @@ export function LiveFlagItem({ flag, tag, note, muted }: { flag: RuleFlag; tag?:
         {muted ? null : <SeverityBadge severity={flag.severity} />}
         <span className="text-sm font-medium">{display.title}</span>
         <RegulationChip label={display.regulation} />
-        {tag ? <span className="rounded-full bg-violet-100 px-1.5 py-0.5 text-[11px] font-medium text-violet-800">{tag}</span> : null}
+        {tag ? <span className="rounded border px-1 text-[11px] leading-4 font-medium">{tag}</span> : null}
       </div>
-      {flag.matched_text ? <q className="block truncate text-xs text-muted-foreground">{flag.matched_text}</q> : null}
+      {shown.map((quote) => (
+        <q key={quote} className="block truncate text-xs text-muted-foreground">
+          {quote}
+        </q>
+      ))}
       {note ?? (
         <p className="text-xs">
           <span className="font-medium">Fix: </span>

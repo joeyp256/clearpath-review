@@ -8,15 +8,15 @@ import { tallyFlags, tallyLabel, verdictOf } from "./verdict";
 describe("verdict", () => {
   it("fails while any blocker is open or accepted", () => {
     for (const status of ["open", "accepted"] as const) {
-      const tally = tallyFlags([{ severity: "blocker", status }]);
+      const tally = tallyFlags([{ rule_id: "r", severity: "blocker", status }]);
       expect(verdictOf(tally)).toBe("fail");
     }
   });
 
   it("ignores dismissed flags and info flags", () => {
     const tally = tallyFlags([
-      { severity: "blocker", status: "dismissed" },
-      { severity: "info", status: "open" },
+      { rule_id: "a", severity: "blocker", status: "dismissed" },
+      { rule_id: "b", severity: "info", status: "open" },
     ]);
     expect(tally).toEqual({ blockers: 0, warnings: 0 });
     expect(verdictOf(tally)).toBe("pass");
@@ -24,11 +24,20 @@ describe("verdict", () => {
 
   it("is a warning when only warnings remain", () => {
     const tally = tallyFlags([
-      { severity: "warning", status: "accepted" },
-      { severity: "blocker", status: "dismissed" },
+      { rule_id: "a", severity: "warning", status: "accepted" },
+      { rule_id: "b", severity: "blocker", status: "dismissed" },
     ]);
     expect(verdictOf(tally)).toBe("warning");
     expect(tallyLabel(tally)).toBe("1 warning");
+  });
+
+  it("counts a rule that matches several times as one issue", () => {
+    const tally = tallyFlags([
+      { rule_id: "prompt-injection", severity: "blocker", status: "open" },
+      { rule_id: "prompt-injection", severity: "blocker", status: "open" },
+      { rule_id: "rate-without-apr", severity: "blocker", status: "open" },
+    ]);
+    expect(tally).toEqual({ blockers: 2, warnings: 0 });
   });
 
   it("labels counts with plurals", () => {

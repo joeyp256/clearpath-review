@@ -10,14 +10,19 @@ export type Verdict = "pass" | "warning" | "fail";
 
 export type FlagTally = { blockers: number; warnings: number };
 
-export function tallyFlags(flags: Iterable<{ severity: Severity; status: FlagStatus }>): FlagTally {
-  const tally: FlagTally = { blockers: 0, warnings: 0 };
+/**
+ * Counts issues, not matches: a rule that matches three times is one issue,
+ * matching the one card the reviewer sees for it (see lib/flag-groups.ts).
+ */
+export function tallyFlags(flags: Iterable<{ severity: Severity; status: FlagStatus; rule_id: string }>): FlagTally {
+  const blockers = new Set<string>();
+  const warnings = new Set<string>();
   for (const flag of flags) {
     if (flag.status === "dismissed") continue;
-    if (flag.severity === "blocker") tally.blockers += 1;
-    else if (flag.severity === "warning") tally.warnings += 1;
+    if (flag.severity === "blocker") blockers.add(flag.rule_id);
+    else if (flag.severity === "warning") warnings.add(flag.rule_id);
   }
-  return tally;
+  return { blockers: blockers.size, warnings: warnings.size };
 }
 
 export function verdictOf(tally: FlagTally): Verdict {

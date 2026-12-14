@@ -8,6 +8,7 @@ import { AiReviewStatus } from "@/components/ai-review-status";
 import { AuditTimeline } from "@/components/audit-timeline";
 import { DueBadge, StatusBadge } from "@/components/badges";
 import { FlagCard } from "@/components/flag-card";
+import { groupFlags } from "@/lib/flag-groups";
 import { HighlightedCopy, type CopySpan } from "@/components/highlighted-copy";
 import { EmptyState } from "@/components/page-header";
 import { RiskSummary } from "@/components/risk-summary";
@@ -102,8 +103,8 @@ async function AssetWorkspace({ params, searchParams }: PageProps<"/assets/[id]"
           versionNumber={version.version_number}
           assignedToMe={asset.assignee_id === viewer.id}
           assigneeName={asset.assignee_id === viewer.id ? null : asset.assignee_name}
-          openBlockers={flags.filter((f) => f.severity === "blocker" && f.status === "open").length}
-          acceptedBlockers={flags.filter((f) => f.severity === "blocker" && f.status === "accepted").length}
+          openBlockers={countIssues(flags, "open")}
+          acceptedBlockers={countIssues(flags, "accepted")}
         />
       ) : (
         <StatusNote detail={detail} canResubmit={canResubmit} />
@@ -168,6 +169,11 @@ async function AssetWorkspace({ params, searchParams }: PageProps<"/assets/[id]"
       </div>
     </div>
   );
+}
+
+/** Blocker issues (rules, not matches) with this status. */
+function countIssues(flags: Flag[], status: Flag["status"]): number {
+  return new Set(flags.filter((f) => f.severity === "blocker" && f.status === status).map((f) => f.rule_id)).size;
 }
 
 function lastEvent(audit: AuditEvent[], action: string): AuditEvent | undefined {
@@ -280,17 +286,20 @@ function VersionBar({ detail, isLatest }: { detail: AssetDetail; isLatest: boole
 
 function FlagGroup({ title, flags, detail, canResolve }: { title: string; flags: Flag[]; detail: AssetDetail; canResolve: boolean }) {
   if (flags.length === 0) return null;
+  const groups = groupFlags(flags);
   return (
     <div className="space-y-2">
       <h3 className="text-sm font-medium">
-        {title} <span className="ml-1 font-normal tabular-nums text-muted-foreground">{flags.length}</span>
+        {title} <span className="ml-1 font-normal tabular-nums text-muted-foreground">{groups.length}</span>
       </h3>
-      {flags.map((flag) => (
+      {groups.map((group) => (
         <FlagCard
-          key={flag.id}
-          flag={flag}
+          key={group[0].id}
+          flags={group}
           users={detail.users}
-          actions={canResolve ? <FlagActions assetId={detail.asset.id} flagId={flag.id} severity={flag.severity} /> : undefined}
+          actions={
+            canResolve ? <FlagActions assetId={detail.asset.id} flagIds={group.map((f) => f.id)} severity={group[0].severity} /> : undefined
+          }
         />
       ))}
     </div>

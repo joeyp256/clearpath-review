@@ -11,7 +11,7 @@ async function SubmitContent() {
   if (role !== "marketer") {
     return (
       <EmptyState>
-        Submissions come from marketers. Switch to <strong>Marketer</strong> in the header to try the submit flow, or go back to the{" "}
+        Submissions come from marketers. Switch to <strong>Marketer</strong> in the sidebar to try the submit flow, or go back to the{" "}
         <Link href="/queue" className="underline underline-offset-4">
           review queue
         </Link>
