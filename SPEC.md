@@ -233,3 +233,17 @@ src/components/        ui/ (shadcn) plus highlighted-copy, flag-card, version-di
 src/lib/               rules.ts (+ rules.test.ts), llm-review.ts, prescreen.ts, db.ts, viewer.ts, dates.ts
 src/fixtures/          seed-assets.ts, shared by the seed script and the tests
 ```
+
+## Market check (Dec 14)
+Compared against public product pages for PerformLine (pre-publication review), Red Oak (advertising review) and Saifr (AI review). All of it is vendor marketing; none of them publish real screenshots of the review screen.
+
+**What the category agrees on (we already have it):** findings tied to the exact snippet, each with a severity, an explanation and suggested wording; instant feedback for the submitter before formal review; reviewers who assign, track and resolve findings; an audit trail of approvals; AI positioned as the first pass, with humans making the decision.
+
+**Proposed for the UI steps (not yet agreed):**
+- **Pass / Warning / Fail verdict** per version, as PerformLine shows. Derived, not stored: Fail = any unresolved blocker, Warning = open warnings only, Pass = nothing open. Shown on the submit result and in the queue. We skip their 0–100 score: a number implies a precision our rules don't have.
+- **Risk summary at the top of the review workspace** (PerformLine pre-fills cases with one), e.g. "4 blockers · 3 warnings · Missing: NMLS ID, Equal Housing statement".
+- **Regulation chips on flag cards** ("Reg Z", "CAN-SPAM"), echoing their rulebook packs. Each rule already has a `regulation` label.
+
+**Out of scope, for the README's next steps:** integrations (Figma, Jira, Workfront), visual checks on disclosure size and placement, post-publication monitoring, and a central disclosure library (Red Oak's Smart Review), which is our "approved-language library".
+
+**Where we go further than what they describe:** treating submitted copy as untrusted input (a deterministic injection rule plus LLM hardening), approvals tied to a specific version with a diff, and a written reason required to dismiss a blocker.
