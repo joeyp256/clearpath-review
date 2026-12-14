@@ -180,6 +180,18 @@ describe("review workflow", () => {
     expect(q.rows[0]).toEqual({ latest_version_number: 2, status: "in_review", unresolved_blockers: 0 });
   });
 
+  it("only the original submitter can resubmit", async () => {
+    const { assetId, versionId } = await submit();
+    await call("request_changes($1, $2, $3, $4)", [reviewer, assetId, versionId, "Fix it."]);
+    const other = await db.query<{ id: string }>(
+      "insert into users (name, title, role) values ('Fred Jones', 'Growth Marketing', 'marketer') returning id",
+    );
+    await expect(
+      call("resubmit_asset($1, $2, $3, $4, '[]'::jsonb, 'test-1')", [other.rows[0].id, assetId, "v2", "Mine now"]),
+    ).rejects.toThrow(/forbidden: only the marketer who submitted/);
+    expect((await assetRow(assetId)).status).toBe("changes_requested");
+  });
+
   it("flags on an older version cannot be resolved", async () => {
     const { assetId, versionId: v1 } = await submit();
     const [blk] = await flagsFor(v1);
