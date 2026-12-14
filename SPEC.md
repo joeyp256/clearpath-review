@@ -8,7 +8,7 @@ A compliance review workspace where every marketing asset is pre-screened automa
 ## Users
 - **Marketer** (internal marketing or affiliate partner): submits copy, fixes issues, resubmits.
 - **Reviewer** (compliance): works the queue, resolves flags, approves or requests changes.
-- No real auth: a "Viewing as" role switcher in the header, with seeded users.
+- No real auth: a demo sign-in page where you pick one of four seeded people (no password). It stands in for company SSO.
 
 ---
 
@@ -105,7 +105,11 @@ Also in the database:
 
 ### Data access (no auth)
 - The server alone talks to Supabase, using the service-role key (server-only env var). Row-level security is on with **no policies**, so the public anon key can read nothing.
-- "Viewing as" is a cookie that sets the display role. It is a convenience, not a security boundary, and the README says so.
+- Demo sign-in is a cookie holding the person's email. It is a convenience, not a security boundary, and the README says so.
+- **People (amended):** four people, each with their own view.
+  - Fred Jones (Growth Marketing) and Shaggy Rogers (Partner Marketing) submit copy. Partner and affiliate copy is submitted by in-house staff; external partners don't log in. Submissions opens on "Mine", with a "Marketing team" tab. Only the submitter can resubmit.
+  - Scooby-Doo (Compliance Lead) sees the whole queue, assigns work to any reviewer (enforced in the database by `assign_asset`) and has the dashboard.
+  - Velma Dinkley (Compliance Analyst) opens on work assigned to her, can pick up unassigned work, and has no dashboard.
 
 ### Business rules (attention-to-detail wins)
 - **Approval requires every blocker on the current version to be dismissed with a reason.** An `open` *or* `accepted` blocker blocks approval. "Accept" means "this is a real problem, it needs a change", so it can never unblock approval. A reviewer can dismiss a blocker only with a written reason, which is stored on the flag and shown in the audit log. Only reviewers resolve flags; marketers see them read-only.
@@ -189,12 +193,12 @@ Implementation notes:
    - AI review status: "AI review running…", or "AI review unavailable — rules check completed" with a Retry button.
    - Audit log timeline at the bottom.
 4. **`/my-submissions`** (marketer): their assets and statuses, with a "Revise & resubmit" button on items that need changes.
-5. **`/dashboard`** (if time allows): median time to approval, open backlog, and the top 5 flagged rules as a bar chart.
+5. **`/dashboard`** (amended: the compliance lead's page): what launches within 3 days without approval, each reviewer's open work and oldest wait, approvals per week, median time to approval, first-time approval rate, and how reviewers decided on each rule (confirmed vs dismissed), so noisy rules can be tuned.
 
 ---
 
 ## Seed data (make it realistic)
-The seed copy lives in one fixtures file (`src/fixtures/seed-assets.ts`) used by both the seed script and the rules tests. The seed script runs the real rules engine to create flags; no flag is hand-written. Backdate timestamps so the queue, due badges and dashboard look lived-in.
+The seed copy lives in fixtures files (`src/fixtures/seed-assets.ts`, used by the seed script and the rules tests, plus `seed-history.ts` with three weeks of everyday work). AI reviews of seed copy are saved in `seed-ai-reviews.json`, so a reseed is the same every time and only new copy calls Gemini. The seed script runs the real rules engine to create flags; no flag is hand-written. Backdate timestamps so the queue, due badges and dashboard look lived-in.
 
 1. **Clean credit card email.** Has the APR, unsubscribe link and terms. Shows that a good asset sails through: no blockers, ready for approval.
 2. **Personal loan social post.** Says "Get $10,000 with payments as low as $199/mo! No credit check!" Has trigger terms with no APR, the no-credit-check claim and no affiliate disclosure.
@@ -229,8 +233,8 @@ The seed copy lives in one fixtures file (`src/fixtures/seed-assets.ts`) used by
 ```
 supabase/migrations/   schema, audit guard, queue view, state-change functions
 scripts/seed.ts        runs the rules engine over the fixtures and writes everything
-src/app/               queue, submit, my-submissions, assets/[id], dashboard
-src/components/        ui/ (shadcn) plus highlighted-copy, flag-card, version-diff, audit-timeline, due-badge, role-switcher
+src/app/               login; (workspace)/ queue, submit, submissions, assets/[id], dashboard
+src/components/        ui/ (shadcn) plus highlighted-copy, flag-card, version-diff, audit-timeline, due-badge, site-sidebar
 src/lib/               rules.ts (+ rules.test.ts), llm-review.ts, prescreen.ts, db.ts, viewer.ts, dates.ts
 src/fixtures/          seed-assets.ts, shared by the seed script and the tests
 ```

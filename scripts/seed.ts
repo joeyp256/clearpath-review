@@ -3,19 +3,25 @@
  *
  *   npm run seed
  *
- * Every flag comes from the real rules engine, and every version gets a real
- * AI review (Gemini) when GEMINI_API_KEY is set; otherwise it's recorded as failed. Each asset's history (assign,
+ * Every flag comes from the real rules engine. Every version gets a real AI
+ * review (Gemini), saved in src/fixtures/seed-ai-reviews.json so that a reseed
+ * gives the same demo every time and only new copy calls Gemini. Without
+ * GEMINI_API_KEY, uncached reviews are recorded as failed. Each asset's history (assign,
  * resolve flags, request changes, resubmit, approve) is replayed with
  * backdated timestamps, and writes the same rows and audit metadata as the
  * database functions in supabase/migrations/*_functions.sql. Seed rows are
  * inserted directly because those functions always stamp now().
  */
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import ws from "ws";
 import { SEED_ASSETS, type SeedAsset } from "../src/fixtures/seed-assets";
+import { HISTORY_ASSETS } from "../src/fixtures/seed-history";
 import { COMPANY_TIME_ZONE, todayIn } from "../src/lib/dates";
 import { flagDisplay } from "../src/lib/flag-display";
-import { DEFAULT_GEMINI_MODEL, failureReason, llmConfigFromEnv, reviewCopy } from "../src/lib/llm-review";
+import { DEFAULT_GEMINI_MODEL, failureReason, llmConfigFromEnv, reviewCopy, type LlmFlag } from "../src/lib/llm-review";
 import { RULES_VERSION, runRules } from "../src/lib/rules";
 
 const url = process.env.SUPABASE_URL;
@@ -31,10 +37,10 @@ const supabase = createClient(url, key, {
 });
 
 const SEED_USERS = [
-  { name: "Fred Jones", title: "Growth Marketing", role: "marketer" },
-  { name: "Shaggy Rogers", title: "Mystery Machine Media (affiliate)", role: "marketer" },
-  { name: "Scooby-Doo", title: "Compliance Lead", role: "reviewer" },
-  { name: "Velma Dinkley", title: "Compliance Analyst", role: "reviewer" },
+  { name: "Fred Jones", title: "Growth Marketing", role: "marketer", email: "fred@clearpath.example", is_lead: false },
+  { name: "Shaggy Rogers", title: "Partner Marketing", role: "marketer", email: "shaggy@clearpath.example", is_lead: false },
+  { name: "Scooby-Doo", title: "Compliance Lead", role: "reviewer", email: "scooby@clearpath.example", is_lead: true },
+  { name: "Velma Dinkley", title: "Compliance Analyst", role: "reviewer", email: "velma@clearpath.example", is_lead: false },
 ] as const;
 
 type UserName = (typeof SEED_USERS)[number]["name"];
@@ -46,7 +52,8 @@ type UserName = (typeof SEED_USERS)[number]["name"];
 
 type Step =
   | { at: Date; do: "submit"; by: UserName }
-  | { at: Date; do: "assign"; by: UserName }
+  /** Taking it yourself, or (the lead) handing it `to` someone. */
+  | { at: Date; do: "assign"; by: UserName; to?: UserName }
   | { at: Date; do: "resolve"; by: UserName; ruleId: string; decision: "accepted" | "dismissed"; reason?: string }
   | { at: Date; do: "request_changes"; by: UserName; comment: string }
   | { at: Date; do: "comment"; by: UserName; body: string; quote?: string }
@@ -61,7 +68,7 @@ function ago(days: number, hours = 0, minutes = 0): Date {
 }
 
 const byKey = (key: string) => {
-  const asset = SEED_ASSETS.find((a) => a.key === key);
+  const asset = [...SEED_ASSETS, ...HISTORY_ASSETS].find((a) => a.key === key);
   if (!asset) throw new Error(`No seed asset ${key}`);
   return asset;
 };
@@ -160,7 +167,219 @@ const STORIES: Story[] = [
     launchInDays: 5,
     steps: [{ at: ago(0, 3), do: "submit", by: "Shaggy Rogers" }],
   },
+
+  // Three weeks of history: approved, sent back and fixed, and still open.
+  {
+    asset: byKey("balance-transfer-banner"),
+    launchInDays: -16,
+    steps: [
+      { at: ago(20, 4), do: "submit", by: "Fred Jones" },
+      { at: ago(20, 1), do: "assign", by: "Velma Dinkley" },
+      { at: ago(19, 23), do: "approve", by: "Velma Dinkley" },
+    ],
+  },
+  {
+    asset: byKey("credit-builder-partner-post"),
+    launchInDays: -12,
+    steps: [
+      { at: ago(19, 5), do: "submit", by: "Shaggy Rogers" },
+      { at: ago(19, 2), do: "assign", by: "Scooby-Doo", to: "Velma Dinkley" },
+      { at: ago(19, 1, 52), do: "resolve", by: "Velma Dinkley", ruleId: "missing-affiliate-disclosure", decision: "accepted" },
+      {
+        at: ago(19, 1, 50),
+        do: "request_changes",
+        by: "Velma Dinkley",
+        comment: "Partner content needs the advertising disclosure before the first mention of ClearPath. Ask Mystery Machine to put it at the top.",
+      },
+      { at: ago(17, 3), do: "resubmit", by: "Shaggy Rogers" },
+      { at: ago(16, 22), do: "approve", by: "Velma Dinkley" },
+    ],
+  },
+  {
+    asset: byKey("first-time-buyer-email"),
+    launchInDays: -9,
+    steps: [
+      { at: ago(16, 6), do: "submit", by: "Fred Jones" },
+      { at: ago(15, 23), do: "assign", by: "Scooby-Doo" },
+      { at: ago(15, 22, 10), do: "resolve", by: "Scooby-Doo", ruleId: "missing-nmls", decision: "accepted" },
+      { at: ago(15, 22, 9), do: "resolve", by: "Scooby-Doo", ruleId: "missing-equal-housing", decision: "accepted" },
+      {
+        at: ago(15, 22),
+        do: "request_changes",
+        by: "Scooby-Doo",
+        comment: "Mortgage email needs the NMLS ID and Equal Housing Lender line. Use the standard home lending footer.",
+      },
+      { at: ago(14, 4), do: "resubmit", by: "Fred Jones" },
+      { at: ago(13, 21), do: "approve", by: "Scooby-Doo" },
+    ],
+  },
+  {
+    asset: byKey("cash-plus-search-ad"),
+    launchInDays: -10,
+    steps: [
+      { at: ago(13, 5), do: "submit", by: "Fred Jones" },
+      { at: ago(13, 1), do: "assign", by: "Velma Dinkley" },
+      {
+        at: ago(13, 0, 50),
+        do: "resolve",
+        by: "Velma Dinkley",
+        ruleId: "superlative-unsubstantiated",
+        decision: "dismissed",
+        reason: "True against our own rate history, which is what the line claims. Legal signed off (LGL-2291).",
+      },
+      { at: ago(12, 23), do: "approve", by: "Velma Dinkley" },
+    ],
+  },
+  {
+    asset: byKey("loanlens-listing"),
+    launchInDays: -5,
+    steps: [
+      { at: ago(11, 6), do: "submit", by: "Shaggy Rogers" },
+      { at: ago(11, 2), do: "assign", by: "Scooby-Doo", to: "Velma Dinkley" },
+      { at: ago(11, 1, 10), do: "resolve", by: "Velma Dinkley", ruleId: "rate-without-apr", decision: "accepted" },
+      {
+        at: ago(11, 1, 8),
+        do: "comment",
+        by: "Velma Dinkley",
+        quote: "Rates from 8.99%",
+        body: "Comparison sites have to show the APR, not a rate. Use the APR range.",
+      },
+      {
+        at: ago(11, 1),
+        do: "request_changes",
+        by: "Velma Dinkley",
+        comment: "Swap the rate for the APR range and add the approval line. Otherwise this listing is fine.",
+      },
+      { at: ago(9, 5), do: "resubmit", by: "Shaggy Rogers" },
+      { at: ago(8, 22), do: "approve", by: "Velma Dinkley" },
+    ],
+  },
+  {
+    asset: byKey("debt-webinar-email"),
+    launchInDays: -3,
+    steps: [
+      { at: ago(8, 4), do: "submit", by: "Fred Jones" },
+      { at: ago(7, 23), do: "assign", by: "Scooby-Doo" },
+      { at: ago(7, 22), do: "approve", by: "Scooby-Doo" },
+    ],
+  },
+  {
+    asset: byKey("refer-a-friend-page"),
+    launchInDays: 1,
+    steps: [
+      { at: ago(6, 6), do: "submit", by: "Fred Jones" },
+      { at: ago(5, 23), do: "assign", by: "Velma Dinkley" },
+      { at: ago(5, 21), do: "approve", by: "Velma Dinkley" },
+    ],
+  },
+  {
+    asset: byKey("budgeting-reel"),
+    launchInDays: 4,
+    steps: [
+      { at: ago(6, 2), do: "submit", by: "Shaggy Rogers" },
+      { at: ago(5, 22), do: "assign", by: "Scooby-Doo", to: "Velma Dinkley" },
+      { at: ago(5, 21, 20), do: "resolve", by: "Velma Dinkley", ruleId: "missing-affiliate-disclosure", decision: "accepted" },
+      { at: ago(5, 21, 18), do: "resolve", by: "Velma Dinkley", ruleId: "testimonial-typicality", decision: "accepted" },
+      { at: ago(5, 21, 16), do: "resolve", by: "Velma Dinkley", ruleId: "trigger-term-closed-end", decision: "accepted" },
+      {
+        at: ago(5, 21, 10),
+        do: "comment",
+        by: "Velma Dinkley",
+        quote: "and you can too!",
+        body: "This promises viewers the same result. Drop it, and say her experience isn't typical.",
+      },
+      {
+        at: ago(5, 21),
+        do: "request_changes",
+        by: "Velma Dinkley",
+        comment: "Needs #ad up front, a typicality line, and the APR range since it mentions a repayment term.",
+      },
+      { at: ago(3, 4), do: "resubmit", by: "Shaggy Rogers" },
+      { at: ago(2, 23), do: "approve", by: "Velma Dinkley" },
+    ],
+  },
+  {
+    asset: byKey("statement-insert"),
+    launchInDays: 12,
+    steps: [
+      { at: ago(2, 5), do: "submit", by: "Fred Jones" },
+      { at: ago(1, 22), do: "assign", by: "Velma Dinkley" },
+      { at: ago(1, 21), do: "approve", by: "Velma Dinkley" },
+    ],
+  },
+  {
+    asset: byKey("home-equity-alert"),
+    launchInDays: 2,
+    steps: [{ at: ago(0, 2), do: "submit", by: "Fred Jones" }],
+  },
+  {
+    asset: byKey("app-banner"),
+    launchInDays: 1,
+    steps: [
+      { at: ago(1, 6), do: "submit", by: "Fred Jones" },
+      { at: ago(1, 2), do: "assign", by: "Scooby-Doo", to: "Velma Dinkley" },
+    ],
+  },
+  {
+    asset: byKey("loanlens-top-five"),
+    launchInDays: 4,
+    steps: [
+      { at: ago(2, 3), do: "submit", by: "Shaggy Rogers" },
+      { at: ago(1, 20), do: "assign", by: "Scooby-Doo" },
+      {
+        at: ago(1, 19),
+        do: "comment",
+        by: "Scooby-Doo",
+        quote: "#1 ClearPath: the lowest rates we've seen this year.",
+        body: "LoanLens is ranking us and making a rate claim on our behalf. Do we have their methodology? If not, this line comes out.",
+      },
+    ],
+  },
+  {
+    asset: byKey("student-card-page"),
+    launchInDays: 8,
+    steps: [
+      { at: ago(1, 4), do: "submit", by: "Fred Jones" },
+      { at: ago(0, 22), do: "assign", by: "Velma Dinkley" },
+      {
+        at: ago(0, 21),
+        do: "resolve",
+        by: "Velma Dinkley",
+        ruleId: "trigger-term-open-end",
+        decision: "dismissed",
+        reason: "The full rate and fee table is on the same page, right under this section.",
+      },
+    ],
+  },
+  {
+    asset: byKey("retargeting-ad"),
+    launchInDays: 3,
+    steps: [
+      { at: ago(3, 5), do: "submit", by: "Shaggy Rogers" },
+      { at: ago(2, 22), do: "assign", by: "Velma Dinkley" },
+      { at: ago(2, 21, 20), do: "resolve", by: "Velma Dinkley", ruleId: "guaranteed-approval", decision: "accepted" },
+      { at: ago(2, 21, 18), do: "resolve", by: "Velma Dinkley", ruleId: "trigger-term-closed-end", decision: "accepted" },
+      {
+        at: ago(2, 21),
+        do: "request_changes",
+        by: "Velma Dinkley",
+        comment: "We can't say guaranteed approval, and the $199 payment needs the APR and term next to it.",
+      },
+    ],
+  },
 ];
+
+// ---------------------------------------------------------------------------
+// Saved AI reviews, keyed by the copy they reviewed
+
+const AI_CACHE_PATH = join(process.cwd(), "src/fixtures/seed-ai-reviews.json");
+type CachedReview = { model: string; flags: LlmFlag[] };
+const aiCache: Record<string, CachedReview> = existsSync(AI_CACHE_PATH) ? JSON.parse(readFileSync(AI_CACHE_PATH, "utf8")) : {};
+let aiCacheChanged = false;
+
+function aiCacheKey(asset: SeedAsset, body: string): string {
+  return createHash("sha256").update(`${asset.productType}|${asset.channel}|${body}`).digest("hex").slice(0, 16);
+}
 
 // ---------------------------------------------------------------------------
 // Replaying a story
@@ -242,11 +461,17 @@ async function seedStory(story: Story, users: Map<UserName, string>, today: stri
     let count = 0;
     let reason: string | null = null;
     try {
-      if (!config) throw new Error("not_configured");
-      const review = await reviewCopy(
-        { text: body, productType: asset.productType, channel: asset.channel, ruleFindings: [...new Set(ruleFindings)] },
-        config,
-      );
+      const cacheKey = aiCacheKey(asset, body);
+      let review = aiCache[cacheKey];
+      if (!review) {
+        if (!config) throw new Error("not_configured");
+        review = await reviewCopy(
+          { text: body, productType: asset.productType, channel: asset.channel, ruleFindings: [...new Set(ruleFindings)] },
+          config,
+        );
+        aiCache[cacheKey] = { model: review.model, flags: review.flags };
+        aiCacheChanged = true;
+      }
       model = review.model;
       for (const f of review.flags) {
         const { category, ...flag } = f;
@@ -288,10 +513,12 @@ async function seedStory(story: Story, users: Map<UserName, string>, today: stri
         break;
       }
       case "assign": {
+        const to = step.to ?? step.by;
         await audit(assetId, versionId, step.by, "assigned", step.at, {
           previous_assignee_id: assignee ? users.get(assignee)! : null,
+          assignee_id: users.get(to)!,
         });
-        assignee = step.by;
+        assignee = to;
         status = "in_review";
         break;
       }
@@ -403,6 +630,10 @@ async function main() {
   for (const story of STORIES) {
     const r = await seedStory(story, users, today);
     console.log(`  ${r.status.padEnd(17)} v${r.versions}  ${String(r.flags).padStart(2)} rule + ${r.aiFlags} AI flags  ${r.title}`);
+  }
+  if (aiCacheChanged) {
+    writeFileSync(AI_CACHE_PATH, `${JSON.stringify(aiCache, null, 2)}\n`);
+    console.log(`Saved new AI reviews to ${AI_CACHE_PATH}`);
   }
 }
 
