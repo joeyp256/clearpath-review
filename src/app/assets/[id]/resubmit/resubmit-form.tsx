@@ -81,9 +81,7 @@ export function ResubmitForm({
             <p id="change_note-error" className="text-xs text-destructive">
               {errors.change_note}
             </p>
-          ) : (
-            <p className="text-xs text-muted-foreground">The reviewer sees this next to a highlighted diff of your edits.</p>
-          )}
+          ) : null}
         </div>
 
         {state.error ? (

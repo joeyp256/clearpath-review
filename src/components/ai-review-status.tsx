@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { BotIcon, LoaderCircleIcon, RotateCwIcon, TriangleAlertIcon } from "lucide-react";
+import { LoaderCircleIcon, RotateCwIcon } from "lucide-react";
 import { retryAiReview } from "@/app/assets/[id]/actions";
 import { Button } from "@/components/ui/button";
 import type { AiState } from "@/lib/ai-state";
@@ -42,26 +42,27 @@ export function AiReviewStatus({
     return (
       <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
         <LoaderCircleIcon className="size-4 animate-spin" aria-hidden />
-        AI review running… The rule flags below are already final.
+        AI review running…
       </p>
     );
   }
 
   if (state === "completed") {
     return (
-      <p className="flex items-center gap-2 text-sm text-muted-foreground">
-        <BotIcon className="size-4" aria-hidden />
+      <p className="text-sm text-muted-foreground">
         {aiFlags === 0
-          ? "AI review found nothing beyond the rules."
-          : `AI review added ${aiFlags} advisory ${aiFlags === 1 ? "flag" : "flags"} (marked AI). They can't block approval.`}
+          ? "AI review: no additional findings."
+          : `AI review: ${aiFlags} advisory ${aiFlags === 1 ? "flag" : "flags"}.`}
       </p>
     );
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900" role="status">
-      <TriangleAlertIcon className="size-4 shrink-0" aria-hidden />
-      <span className="flex-1">AI review unavailable — rules check completed. The rule flags below still apply.</span>
+    <div className="flex flex-wrap items-center gap-3 text-sm" role="status">
+      <span className="flex items-center gap-2">
+        <span className="size-2 rounded-full bg-amber-500" aria-hidden />
+        AI review unavailable. Rule checks still apply.
+      </span>
       {canRetry ? (
         <Button
           size="sm"

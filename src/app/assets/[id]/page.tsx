@@ -74,15 +74,15 @@ async function AssetWorkspace({ params, searchParams }: PageProps<"/assets/[id]"
       </div>
 
       {query.submitted === "1" ? (
-        <p className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-          <CheckCircle2Icon className="size-4 shrink-0" aria-hidden />
-          Submitted. Compliance sees the same pre-screen results below.
+        <p className="flex items-center gap-2 text-sm">
+          <CheckCircle2Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          Submitted for review.
         </p>
       ) : null}
       {query.resubmitted === "1" ? (
-        <p className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-          <CheckCircle2Icon className="size-4 shrink-0" aria-hidden />
-          Resubmitted as v{asset.latest_version_number}. The pre-screen ran again and the asset is back in review.
+        <p className="flex items-center gap-2 text-sm">
+          <CheckCircle2Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          Resubmitted as v{asset.latest_version_number}.
         </p>
       ) : null}
 
@@ -136,8 +136,6 @@ async function AssetWorkspace({ params, searchParams }: PageProps<"/assets/[id]"
               <span className="text-xs text-muted-foreground tabular-nums">
                 <span className="text-emerald-700">+{stats.added}</span> / <span className="text-red-700">−{stats.removed}</span> words
               </span>
-            ) : located.length ? (
-              <span className="text-xs text-muted-foreground">Click a highlight to see its flag</span>
             ) : null}
           </header>
           <div className="max-h-[70vh] overflow-y-auto p-4">
@@ -181,21 +179,19 @@ function StatusNote({ detail, canResubmit }: { detail: AssetDetail; canResubmit:
   const { asset, audit, users } = detail;
   const actor = (e?: AuditEvent) => (e?.actor_id ? users.get(e.actor_id)?.name : undefined) ?? "a reviewer";
   let text: string | null = null;
-  let tone = "border-border bg-card";
+  const tone = "border-border bg-card";
   if (asset.status === "approved") {
     const e = lastEvent(audit, "approved");
     const v = e?.metadata.version_number;
-    text = `Approved${v ? ` v${v}` : ""} by ${actor(e)}${e ? ` · ${formatTimestamp(e.created_at)}` : ""}. Any edit needs a new version and a new review.`;
-    tone = "border-emerald-200 bg-emerald-50 text-emerald-900";
+    text = `Approved${v ? ` v${v}` : ""} by ${actor(e)}${e ? `, ${formatTimestamp(e.created_at)}` : ""}.`;
   } else if (asset.status === "changes_requested") {
     const e = lastEvent(audit, "changes_requested");
-    const when = e ? ` · ${formatTimestamp(e.created_at)}` : "";
-    tone = "border-orange-200 bg-orange-50 text-orange-900";
+    const when = e ? `, ${formatTimestamp(e.created_at)}` : "";
     if (canResubmit) {
       return (
         <div className={cn("flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm", tone)}>
           <span>
-            {actor(e)} requested changes{when}. See the comments and accepted flags below.
+            {actor(e)} requested changes{when}.
           </span>
           <Link href={`/assets/${asset.id}/resubmit`} className={buttonVariants({ size: "sm" })}>
             Revise &amp; resubmit
@@ -203,9 +199,9 @@ function StatusNote({ detail, canResubmit }: { detail: AssetDetail; canResubmit:
         </div>
       );
     }
-    text = `${actor(e)} requested changes${when}. Waiting for ${asset.created_by_name} to resubmit.`;
+    text = `${actor(e)} requested changes${when}. Waiting on ${asset.created_by_name}.`;
   } else {
-    text = asset.assignee_name ? `In review with ${asset.assignee_name}.` : "Waiting for a reviewer to pick it up.";
+    text = asset.assignee_name ? `In review with ${asset.assignee_name}.` : "Not assigned yet.";
   }
   return <p className={cn("rounded-xl border px-4 py-3 text-sm", tone)}>{text}</p>;
 }
@@ -286,8 +282,8 @@ function FlagGroup({ title, flags, detail, canResolve }: { title: string; flags:
   if (flags.length === 0) return null;
   return (
     <div className="space-y-2">
-      <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-        {title} <span className="tabular-nums">({flags.length})</span>
+      <h3 className="text-sm font-medium">
+        {title} <span className="ml-1 font-normal tabular-nums text-muted-foreground">{flags.length}</span>
       </h3>
       {flags.map((flag) => (
         <FlagCard

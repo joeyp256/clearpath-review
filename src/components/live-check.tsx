@@ -26,7 +26,6 @@ export function LiveCheck({ flags, stale, emptyText }: { flags: RuleFlag[] | nul
     <aside className="h-fit space-y-4 rounded-xl border bg-card p-5 lg:sticky lg:top-6" aria-live="polite">
       <div>
         <h2 className="text-sm font-semibold">Compliance pre-check</h2>
-        <p className="mt-0.5 text-xs text-muted-foreground">Runs the same rules compliance uses, as you type. Nothing is saved until you submit.</p>
       </div>
       {flags === null ? (
         <p className="rounded-lg bg-muted/60 px-3 py-6 text-center text-sm text-muted-foreground">
@@ -67,7 +66,7 @@ function LiveResults({ flags, stale }: { flags: RuleFlag[]; stale: boolean }) {
 function LiveGroup({ title, flags }: { title: string; flags: RuleFlag[] }) {
   return (
     <section className="space-y-2">
-      <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{title}</h3>
+      <h3 className="text-sm font-medium">{title}</h3>
       <ul className="space-y-2">
         {flags.map((f) => (
           <LiveFlagItem key={`${f.rule_id}:${f.start_offset}`} flag={f} />

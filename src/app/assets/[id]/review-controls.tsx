@@ -37,7 +37,7 @@ function count(n: number, word: string) {
 
 function approvalHint(versionNumber: number, open: number, accepted: number): string {
   if (accepted > 0) {
-    return `${count(accepted, "accepted blocker")} ${accepted === 1 ? "needs" : "need"} a copy change, so this can't be approved. Use Request changes.`;
+    return `${count(accepted, "confirmed blocker")} ${accepted === 1 ? "needs" : "need"} a copy change, so this can't be approved. Use Request changes.`;
   }
   if (open > 0) {
     return `To approve, dismiss ${open === 1 ? "the open blocker" : `the ${open} open blockers`} with a written reason, or request changes.`;
@@ -137,7 +137,7 @@ export function DecisionPanel({
   );
 }
 
-/** Accept ("real problem, needs a change") or dismiss one open flag. */
+/** Confirm (a real problem that needs a copy change) or dismiss one open flag. Stored as "accepted". */
 export function FlagActions({ assetId, flagId, severity }: { assetId: string; flagId: string; severity: Severity }) {
   const { pending, error, perform } = useAction();
   const [dismissing, setDismissing] = useState(false);
@@ -187,7 +187,7 @@ export function FlagActions({ assetId, flagId, severity }: { assetId: string; fl
           disabled={pending}
           onClick={() => perform(() => resolveFlag({ assetId, flagId, decision: "accepted", note: "" }))}
         >
-          Accept: needs a change
+          Confirm issue
         </Button>
         <Button size="sm" variant="ghost" disabled={pending} onClick={() => setDismissing(true)}>
           Dismiss

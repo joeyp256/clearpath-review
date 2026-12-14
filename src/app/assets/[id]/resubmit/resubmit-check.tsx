@@ -53,7 +53,7 @@ export function ResubmitCheck({
       <div className={cn("space-y-5 transition-opacity", stale && "opacity-60")}>
         {requests.length ? (
           <section className="space-y-2">
-            <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Reviewer&apos;s requests</h3>
+            <h3 className="text-sm font-medium">Reviewer&apos;s requests</h3>
             <ul className="space-y-2">
               {requests.map((r) => (
                 <RequestRow key={r.prior.id} item={r} />
@@ -63,7 +63,7 @@ export function ResubmitCheck({
         ) : null}
 
         <section className="space-y-2">
-          <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Other issues</h3>
+          <h3 className="text-sm font-medium">Other issues</h3>
           {issues.length ? (
             <ul className="space-y-2">
               {issues.map((i) => (
@@ -77,7 +77,7 @@ export function ResubmitCheck({
 
         {reviewed.length ? (
           <section className="space-y-2">
-            <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Already cleared by the reviewer</h3>
+            <h3 className="text-sm font-medium">Already cleared by the reviewer</h3>
             <ul className="space-y-2">
               {reviewed.map((r) => (
                 <LiveFlagItem

@@ -4,10 +4,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
-export function NavLinks({ links }: { links: { href: string; label: string }[] }) {
+export type NavLink = { href: string; label: string; icon: React.ReactNode; count?: number };
+
+export function NavLinks({ links }: { links: NavLink[] }) {
   const pathname = usePathname();
   return (
-    <nav className="flex items-center gap-1 text-sm">
+    <nav className="flex gap-1 md:flex-col" aria-label="Main">
       {links.map((link) => {
         const active = pathname === link.href || pathname.startsWith(`${link.href}/`);
         return (
@@ -16,11 +18,15 @@ export function NavLinks({ links }: { links: { href: string; label: string }[] }
             href={link.href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "rounded-md px-2.5 py-1.5 transition-colors",
-              active ? "bg-muted font-medium" : "text-muted-foreground hover:text-foreground",
+              "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm transition-colors [&_svg]:size-4 [&_svg]:shrink-0",
+              active
+                ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
+                : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground",
             )}
           >
-            {link.label}
+            {link.icon}
+            <span className="whitespace-nowrap">{link.label}</span>
+            {link.count ? <span className="ml-auto pl-2 text-xs tabular-nums text-muted-foreground">{link.count}</span> : null}
           </Link>
         );
       })}

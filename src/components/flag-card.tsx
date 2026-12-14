@@ -1,10 +1,10 @@
-import { BotIcon } from "lucide-react";
 import { cn } from "cn";
 import { RegulationChip, SeverityBadge } from "@/components/badges";
 import { formatTimestamp } from "@/lib/dates";
 import { flagDisplay } from "@/lib/flag-display";
 import type { Flag, User } from "@/lib/queries";
 
+/** Title, quote and fix up front; the explanation and citation sit behind Details. */
 export function FlagCard({ flag, users, actions }: { flag: Flag; users: Map<string, User>; actions?: React.ReactNode }) {
   const display = flagDisplay(flag.rule_id);
   const resolver = flag.resolved_by ? users.get(flag.resolved_by)?.name : undefined;
@@ -18,36 +18,41 @@ export function FlagCard({ flag, users, actions }: { flag: Flag; users: Map<stri
         dismissed && "bg-muted/40",
       )}
     >
-      <header className="flex flex-wrap items-center gap-1.5">
+      <header className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <SeverityBadge severity={flag.severity} />
         <h4 className={cn("text-sm font-medium", dismissed && "text-muted-foreground line-through decoration-1")}>{display.title}</h4>
-        <RegulationChip label={display.regulation} />
         {flag.source === "llm" ? (
-          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-            <BotIcon className="size-3" aria-hidden /> AI
+          <span className="rounded border px-1 text-[11px] leading-4 text-muted-foreground" title="Found by the AI review. Advisory only.">
+            AI
+          </span>
+        ) : null}
+        {flag.source === "rule" ? (
+          <span className="ml-auto">
+            <RegulationChip label={display.regulation} />
           </span>
         ) : null}
       </header>
 
       {flag.matched_text ? (
-        <blockquote className="border-l-2 pl-2 font-mono text-xs break-words text-muted-foreground">{flag.matched_text}</blockquote>
+        <blockquote className="border-l-2 pl-2 text-sm break-words text-muted-foreground">{flag.matched_text}</blockquote>
       ) : null}
 
-      <p className="text-sm">{flag.explanation}</p>
-      {flag.suggested_fix ? (
-        <p className="text-sm">
-          <span className="font-medium">Suggested fix: </span>
-          {flag.suggested_fix}
-        </p>
-      ) : null}
-      {display.reference ? <p className="text-xs text-muted-foreground">{display.reference}</p> : null}
+      {flag.suggested_fix ? <p className="text-sm">{flag.suggested_fix}</p> : null}
+
+      <details className="group text-sm">
+        <summary className="w-fit cursor-pointer text-xs text-muted-foreground select-none hover:text-foreground">Details</summary>
+        <div className="mt-1.5 space-y-1">
+          <p>{flag.explanation}</p>
+          {display.reference ? <p className="text-xs text-muted-foreground">{display.reference}</p> : null}
+        </div>
+      </details>
 
       {flag.status !== "open" ? (
-        <p className={cn("rounded-md px-2 py-1.5 text-xs", dismissed ? "bg-muted text-muted-foreground" : "bg-orange-50 text-orange-800")}>
-          <span className="font-medium">{dismissed ? "Dismissed" : "Accepted: needs a change"}</span>
+        <p className="text-xs text-muted-foreground">
+          <span className="font-medium text-foreground">{dismissed ? "Dismissed" : "Confirmed issue"}</span>
           {resolver ? ` by ${resolver}` : ""}
-          {flag.resolved_at ? ` · ${formatTimestamp(flag.resolved_at)}` : ""}
-          {flag.resolution_note ? <span className="mt-0.5 block italic">“{flag.resolution_note}”</span> : null}
+          {flag.resolved_at ? `, ${formatTimestamp(flag.resolved_at)}` : ""}
+          {flag.resolution_note ? <span className="mt-0.5 block">“{flag.resolution_note}”</span> : null}
         </p>
       ) : null}
       {flag.status === "open" ? actions : null}

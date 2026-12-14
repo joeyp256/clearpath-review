@@ -105,7 +105,6 @@ export function SubmitForm({ today }: { today: string }) {
         ) : null}
 
         <div className="flex items-center justify-end gap-3">
-          <p className="text-xs text-muted-foreground">Compliance sees the same flags you see here.</p>
           <Button type="submit" disabled={pending}>
             {pending ? "Submitting…" : "Submit for review"}
           </Button>

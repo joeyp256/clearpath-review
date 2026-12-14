@@ -25,7 +25,7 @@ async function SubmitContent() {
 export default function SubmitPage() {
   return (
     <>
-      <PageHeader title="New submission" description="Your copy is checked against the compliance rules as you type, so you can fix issues before review." />
+      <PageHeader title="New submission" />
       <Suspense fallback={<FormSkeleton />}>
         <SubmitContent />
       </Suspense>

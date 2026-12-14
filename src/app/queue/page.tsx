@@ -92,11 +92,10 @@ async function QueueContent({ searchParams }: { searchParams: PageProps<"/queue"
             <TableHeader>
               <TableRow>
                 <TableHead className="pl-4">Asset</TableHead>
-                <TableHead className="hidden md:table-cell">Product · channel</TableHead>
-                <TableHead className="hidden md:table-cell">Status</TableHead>
-                <TableHead className="hidden md:table-cell">Pre-screen</TableHead>
-                <TableHead className="hidden md:table-cell">Launch</TableHead>
-                <TableHead className="hidden pr-4 md:table-cell">Assignee</TableHead>
+                <TableHead className="hidden lg:table-cell">Status</TableHead>
+                <TableHead className="hidden lg:table-cell">Pre-screen</TableHead>
+                <TableHead className="hidden lg:table-cell">Launch</TableHead>
+                <TableHead className="hidden pr-4 lg:table-cell">Assignee</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -112,49 +111,46 @@ async function QueueContent({ searchParams }: { searchParams: PageProps<"/queue"
 }
 
 function QueueRowView({ item, today }: { item: QueueItem; today: string }) {
+  const meta = [
+    PRODUCT_LABEL[item.product_type],
+    CHANNEL_LABEL[item.channel],
+    item.partner_name,
+    `v${item.latest_version_number} by ${item.created_by_name}`,
+  ].filter(Boolean);
   return (
     <TableRow className="relative">
-      <TableCell className="whitespace-normal pl-4 md:max-w-72">
+      <TableCell className="whitespace-normal pl-4">
         {/* The title link stretches over the whole row. */}
         <Link href={`/assets/${item.id}`} className="font-medium after:absolute after:inset-0 hover:underline">
           {item.title}
         </Link>
         <div className="text-xs text-muted-foreground">
-          v{item.latest_version_number} · {item.created_by_name}
-          <span className="md:hidden">
-            {" "}· {PRODUCT_LABEL[item.product_type]} · {CHANNEL_LABEL[item.channel]} · launches {formatDate(item.launch_date)}
-          </span>
+          {meta.join(" · ")}
+          <span className="lg:hidden"> · launches {formatDate(item.launch_date)}</span>
         </div>
         {/* On narrow screens the other columns are hidden, so the key facts sit under the title. */}
-        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 md:hidden">
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 lg:hidden">
           <StatusBadge status={item.status} />
           <VerdictBadge verdict={item.verdict} />
           <DueBadge launchDate={item.launch_date} today={today} status={item.status} />
         </div>
       </TableCell>
-      <TableCell className="hidden md:table-cell">
-        <div>{PRODUCT_LABEL[item.product_type]}</div>
-        <div className="max-w-48 truncate text-xs text-muted-foreground">
-          {CHANNEL_LABEL[item.channel]}
-          {item.partner_name ? ` · ${item.partner_name}` : ""}
-        </div>
-      </TableCell>
-      <TableCell className="hidden md:table-cell">
+      <TableCell className="hidden lg:table-cell">
         <StatusBadge status={item.status} />
       </TableCell>
-      <TableCell className="hidden md:table-cell">
+      <TableCell className="hidden lg:table-cell">
         <div className="flex flex-col items-start gap-0.5">
           <VerdictBadge verdict={item.verdict} />
-          <span className="text-xs text-muted-foreground">{tallyLabel(item.tally)}</span>
+          {item.verdict === "pass" ? null : <span className="text-xs text-muted-foreground">{tallyLabel(item.tally)}</span>}
         </div>
       </TableCell>
-      <TableCell className="hidden md:table-cell">
+      <TableCell className="hidden lg:table-cell">
         <div className="flex flex-col items-start gap-0.5">
           <span className="tabular-nums">{formatDate(item.launch_date)}</span>
           <DueBadge launchDate={item.launch_date} today={today} status={item.status} />
         </div>
       </TableCell>
-      <TableCell className="hidden pr-4 md:table-cell">{item.assignee_name ?? <span className="text-muted-foreground">Unassigned</span>}</TableCell>
+      <TableCell className="hidden pr-4 lg:table-cell">{item.assignee_name ?? <span className="text-muted-foreground">Unassigned</span>}</TableCell>
     </TableRow>
   );
 }
@@ -162,7 +158,7 @@ function QueueRowView({ item, today }: { item: QueueItem; today: string }) {
 export default function QueuePage({ searchParams }: PageProps<"/queue">) {
   return (
     <>
-      <PageHeader title="Review queue" description="Every asset is pre-screened before it lands here. Open blockers first, then soonest launch." />
+      <PageHeader title="Review queue" />
       <Suspense fallback={<TableSkeleton label="Loading the queue" />}>
         <QueueContent searchParams={searchParams} />
       </Suspense>

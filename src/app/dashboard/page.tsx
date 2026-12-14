@@ -31,9 +31,7 @@ function TopRulesChart({ rows, totalAssets }: { rows: { ruleId: string; assets: 
   return (
     <div className="rounded-xl border bg-card p-4">
       <h2 className="font-medium">Rules that fire most</h2>
-      <p className="text-sm text-muted-foreground">
-        Assets each rule flagged, out of {totalAssets}. The ones to fix upstream: in templates and partner guidelines.
-      </p>
+      <p className="text-sm text-muted-foreground">Assets flagged, out of {totalAssets}</p>
       <ul className="mt-4 space-y-3">
         {rows.map((r) => {
           const { title, regulation } = flagDisplay(r.ruleId);
@@ -60,7 +58,7 @@ async function DashboardContent() {
   const [input, today] = await Promise.all([getMetricsInput(), companyToday()]);
   if (input.assets.length === 0) return <EmptyState>Metrics appear once assets have been submitted.</EmptyState>;
   const m = computeMetrics({ ...input, today });
-  const approvedNote = m.approved === 1 ? "Based on 1 approved asset" : `Median of ${m.approved} approved assets`;
+  const approvedNote = m.approved === 1 ? "1 approved asset" : `Median of ${m.approved}`;
 
   return (
     <div className="space-y-6">
@@ -68,19 +66,19 @@ async function DashboardContent() {
         <Tile
           label="Waiting on compliance"
           value={String(m.waitingOnCompliance)}
-          note={m.urgent ? `${m.urgent} launching within 3 days or late` : "Nothing launching in the next 3 days"}
+          note={m.urgent ? `${m.urgent} due within 3 days` : undefined}
           href="/queue"
         />
-        <Tile label="Waiting on marketing" value={String(m.waitingOnMarketing)} note="Changes requested" href="/queue?tab=changes" />
+        <Tile label="Waiting on marketing" value={String(m.waitingOnMarketing)} href="/queue?tab=changes" />
         <Tile
           label="Time to approval"
           value={m.medianHoursToApproval === null ? "—" : formatDuration(m.medianHoursToApproval)}
-          note={m.medianHoursToApproval === null ? "Nothing approved yet" : `${approvedNote}, from first submission`}
+          note={m.medianHoursToApproval === null ? undefined : approvedNote}
         />
         <Tile
-          label="Caught before review"
+          label="Blockers caught before review"
           value={String(m.ruleBlockersCaught)}
-          note={`Blockers from the rules, plus ${m.aiFlagsRaised} AI advisory ${m.aiFlagsRaised === 1 ? "flag" : "flags"}`}
+          note={`+ ${m.aiFlagsRaised} AI ${m.aiFlagsRaised === 1 ? "flag" : "flags"}`}
         />
       </div>
       {m.topRules.length ? <TopRulesChart rows={m.topRules} totalAssets={input.assets.length} /> : null}
@@ -104,7 +102,7 @@ function DashboardSkeleton() {
 export default function DashboardPage() {
   return (
     <>
-      <PageHeader title="Dashboard" description="What's waiting, how long approval takes, and what the pre-screen catches." />
+      <PageHeader title="Dashboard" />
       <Suspense fallback={<DashboardSkeleton />}>
         <DashboardContent />
       </Suspense>

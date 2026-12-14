@@ -1,51 +1,46 @@
-import { CheckCircle2Icon, CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
 import { cn } from "cn";
 import { dueLabel, dueStatus } from "@/lib/dates";
 import type { AssetStatus, Severity } from "@/lib/domain";
 import { VERDICT_LABEL, type Verdict } from "@/lib/verdict";
 
-const pill = "inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-medium whitespace-nowrap";
+/**
+ * Color is reserved for problems: red for blockers, failures and overdue work,
+ * amber for warnings and work due soon. Everything else is neutral.
+ */
+const DOT = {
+  red: "bg-red-600",
+  amber: "bg-amber-500",
+  neutral: "bg-muted-foreground/40",
+} as const;
 
-const VERDICT_STYLE: Record<Verdict, string> = {
-  fail: "bg-red-50 text-red-700 ring-1 ring-red-200 ring-inset",
-  warning: "bg-amber-50 text-amber-800 ring-1 ring-amber-200 ring-inset",
-  pass: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 ring-inset",
-};
+function Dot({ tone }: { tone: keyof typeof DOT }) {
+  return <span className={cn("size-1.5 shrink-0 rounded-full", DOT[tone])} aria-hidden />;
+}
 
-const VERDICT_ICON: Record<Verdict, typeof CheckCircle2Icon> = {
-  fail: CircleAlertIcon,
-  warning: TriangleAlertIcon,
-  pass: CheckCircle2Icon,
-};
+const label = "inline-flex shrink-0 items-center gap-1.5 text-xs font-medium whitespace-nowrap";
+
+const VERDICT_TONE: Record<Verdict, keyof typeof DOT> = { fail: "red", warning: "amber", pass: "neutral" };
 
 export function VerdictBadge({ verdict, className }: { verdict: Verdict; className?: string }) {
-  const Icon = VERDICT_ICON[verdict];
   return (
-    <span className={cn(pill, VERDICT_STYLE[verdict], className)}>
-      <Icon className="size-3" aria-hidden />
+    <span className={cn(label, className)}>
+      <Dot tone={VERDICT_TONE[verdict]} />
       {VERDICT_LABEL[verdict]}
     </span>
   );
 }
 
-const SEVERITY_STYLE: Record<Severity, string> = {
-  blocker: "bg-red-600 text-white",
-  warning: "bg-amber-400 text-amber-950",
-  info: "bg-sky-100 text-sky-800",
-};
-
+const SEVERITY_TONE: Record<Severity, keyof typeof DOT> = { blocker: "red", warning: "amber", info: "neutral" };
 const SEVERITY_LABEL: Record<Severity, string> = { blocker: "Blocker", warning: "Warning", info: "Info" };
 
 export function SeverityBadge({ severity }: { severity: Severity }) {
-  return <span className={cn(pill, "h-[18px] uppercase tracking-wide text-[10px]", SEVERITY_STYLE[severity])}>{SEVERITY_LABEL[severity]}</span>;
+  return (
+    <span className={cn(label, severity === "info" && "text-muted-foreground")}>
+      <Dot tone={SEVERITY_TONE[severity]} />
+      {SEVERITY_LABEL[severity]}
+    </span>
+  );
 }
-
-const STATUS_STYLE: Record<AssetStatus, string> = {
-  submitted: "bg-sky-50 text-sky-700 ring-1 ring-sky-200 ring-inset",
-  in_review: "bg-violet-50 text-violet-700 ring-1 ring-violet-200 ring-inset",
-  changes_requested: "bg-orange-50 text-orange-700 ring-1 ring-orange-200 ring-inset",
-  approved: "bg-emerald-600 text-white",
-};
 
 export const STATUS_LABEL: Record<AssetStatus, string> = {
   submitted: "Submitted",
@@ -55,26 +50,22 @@ export const STATUS_LABEL: Record<AssetStatus, string> = {
 };
 
 export function StatusBadge({ status }: { status: AssetStatus }) {
-  return <span className={cn(pill, STATUS_STYLE[status])}>{STATUS_LABEL[status]}</span>;
+  return (
+    <span className="inline-flex h-5 shrink-0 items-center rounded border px-1.5 text-xs whitespace-nowrap text-muted-foreground">
+      {STATUS_LABEL[status]}
+    </span>
+  );
 }
 
-/** Due-date badge, computed from calendar dates only (see lib/dates.ts). Hidden once there's nothing left to do. */
+/** Due date, computed from calendar dates only (see lib/dates.ts). Hidden once there's nothing left to do. */
 export function DueBadge({ launchDate, today, status }: { launchDate: string; today: string; status: AssetStatus }) {
   if (status === "approved") return null;
   const due = dueStatus(launchDate, today);
   if (due.kind === "later") return null;
   const urgent = due.kind === "overdue" || due.kind === "today";
-  return (
-    <span className={cn(pill, urgent ? "bg-red-50 text-red-700 ring-1 ring-red-200 ring-inset" : "bg-amber-50 text-amber-800 ring-1 ring-amber-200 ring-inset")}>
-      {dueLabel(due)}
-    </span>
-  );
+  return <span className={cn("text-xs font-medium whitespace-nowrap", urgent ? "text-red-700" : "text-amber-700")}>{dueLabel(due)}</span>;
 }
 
-export function RegulationChip({ label }: { label: string }) {
-  return (
-    <span className="inline-flex h-5 items-center rounded-md border bg-background px-1.5 font-mono text-[11px] text-muted-foreground">
-      {label}
-    </span>
-  );
+export function RegulationChip({ label: text }: { label: string }) {
+  return <span className="text-xs text-muted-foreground">{text}</span>;
 }

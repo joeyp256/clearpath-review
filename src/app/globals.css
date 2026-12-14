@@ -122,6 +122,8 @@
     @apply border-border outline-ring/50;
   }
   body {
+    /* Show submitted copy exactly: no "-->" turning into an arrow. */
+    font-variant-ligatures: none;
     @apply bg-background text-foreground;
   }
   html {
