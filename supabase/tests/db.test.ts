@@ -11,7 +11,8 @@ const MIGRATIONS = join(__dirname, "..", "migrations");
 
 let db: PGlite;
 let marketer: string;
-let reviewer: string;
+let reviewer: string; // the compliance lead
+let analyst: string;
 
 const blocker = {
   rule_id: "no-credit-check",
@@ -80,13 +81,16 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await asApp(() => db.query("select reset_demo_data()"));
-  const users = await db.query<{ id: string; role: string }>(`
-    insert into users (name, title, role) values
-      ('Shaggy Rogers', 'Growth Marketing', 'marketer'),
-      ('Scooby-Doo', 'Compliance Lead', 'reviewer')
-    returning id, role`);
-  marketer = users.rows.find((u) => u.role === "marketer")!.id;
-  reviewer = users.rows.find((u) => u.role === "reviewer")!.id;
+  const users = await db.query<{ id: string; name: string }>(`
+    insert into users (name, title, role, email, is_lead) values
+      ('Shaggy Rogers', 'Growth Marketing', 'marketer', 'shaggy@clearpath.example', false),
+      ('Scooby-Doo', 'Compliance Lead', 'reviewer', 'scooby@clearpath.example', true),
+      ('Velma Dinkley', 'Compliance Analyst', 'reviewer', 'velma@clearpath.example', false)
+    returning id, name`);
+  const id = (name: string) => users.rows.find((u) => u.name === name)!.id;
+  marketer = id("Shaggy Rogers");
+  reviewer = id("Scooby-Doo");
+  analyst = id("Velma Dinkley");
 });
 
 describe("approval", () => {
@@ -180,11 +184,52 @@ describe("review workflow", () => {
     expect(q.rows[0]).toEqual({ latest_version_number: 2, status: "in_review", unresolved_blockers: 0 });
   });
 
+  it("a dismissal carries to the next version when the same text is flagged again", async () => {
+    const changed = { ...warning, rule_id: "fixed-rate-claim", matched_text: "fixed" };
+    const { assetId, versionId: v1 } = await submit([blocker, warning, changed]);
+    await call("assign_to_me($1, $2)", [reviewer, assetId]);
+    const ids = await db.query<{ id: string; rule_id: string }>("select id, rule_id from flags where version_id = $1", [v1]);
+    const id = (rule: string) => ids.rows.find((r) => r.rule_id === rule)!.id;
+    await call("resolve_flag($1, $2, 'dismissed', $3)", [reviewer, id("no-credit-check"), "Partner runs no hard pull."]);
+    await call("resolve_flag($1, $2, 'accepted', null)", [reviewer, id("superlative-unsubstantiated")]);
+    await call("resolve_flag($1, $2, 'dismissed', null)", [reviewer, id("fixed-rate-claim")]);
+    await call("request_changes($1, $2, $3, $4)", [reviewer, assetId, v1, "Fix it."]);
+
+    // v2 still has the dismissed blocker and the confirmed warning; the third match changed.
+    const v2Flags = [blocker, warning, { ...changed, matched_text: "fixed for life" }];
+    await call("resubmit_asset($1, $2, $3, $4, $5::jsonb, 'test-1')", [marketer, assetId, "v2 body", "Edits", JSON.stringify(v2Flags)]);
+    const v2 = await db.query<{ rule_id: string; status: string; resolution_note: string | null; carried: boolean }>(
+      `select f.rule_id, f.status, f.resolution_note, f.carried_from is not null as carried
+       from flags f join asset_versions v on v.id = f.version_id
+       where v.asset_id = $1 and v.version_number = 2 order by f.rule_id`,
+      [assetId],
+    );
+    expect(v2.rows).toEqual([
+      { rule_id: "fixed-rate-claim", status: "open", resolution_note: null, carried: false },
+      { rule_id: "no-credit-check", status: "dismissed", resolution_note: "Partner runs no hard pull.", carried: true },
+      { rule_id: "superlative-unsubstantiated", status: "open", resolution_note: null, carried: false },
+    ]);
+    const events = await db.query("select metadata from audit_events where asset_id = $1 and action = 'dismissals_carried'", [assetId]);
+    expect(events.rows).toEqual([{ metadata: { count: 1, from_version: 1 } }]);
+  });
+
+  it("only the compliance lead can assign work to someone else", async () => {
+    const { assetId } = await submit();
+    await expect(call("assign_asset($1, $2, $3)", [analyst, assetId, reviewer])).rejects.toThrow(/only the compliance lead/);
+    await expect(call("assign_asset($1, $2, $3)", [reviewer, assetId, marketer])).rejects.toThrow(/invalid_assignee/);
+    await call("assign_asset($1, $2, $3)", [reviewer, assetId, analyst]);
+    expect(await assetRow(assetId)).toMatchObject({ status: "in_review", assignee_id: analyst });
+    // Anyone on the team can still take work themselves.
+    await call("assign_asset($1, $2, $3)", [analyst, assetId, analyst]);
+    const events = await db.query("select metadata from audit_events where asset_id = $1 and action = 'assigned'", [assetId]);
+    expect(events.rows).toEqual([{ metadata: { previous_assignee_id: null, assignee_id: analyst } }]);
+  });
+
   it("only the original submitter can resubmit", async () => {
     const { assetId, versionId } = await submit();
     await call("request_changes($1, $2, $3, $4)", [reviewer, assetId, versionId, "Fix it."]);
     const other = await db.query<{ id: string }>(
-      "insert into users (name, title, role) values ('Fred Jones', 'Growth Marketing', 'marketer') returning id",
+      "insert into users (name, title, role, email) values ('Fred Jones', 'Growth Marketing', 'marketer', 'fred@clearpath.example') returning id",
     );
     await expect(
       call("resubmit_asset($1, $2, $3, $4, '[]'::jsonb, 'test-1')", [other.rows[0].id, assetId, "v2", "Mine now"]),
