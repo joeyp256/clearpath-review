@@ -3,7 +3,7 @@ import { TableSkeleton } from "@/components/skeletons";
 import Link from "next/link";
 import { cn } from "cn";
 import { DueBadge, StatusBadge, VerdictBadge } from "@/components/badges";
-import { EmptyState, PageHeader } from "@/components/page-header";
+import { EmptyState, PageHeader, PageShell } from "@/components/page-header";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDate } from "@/lib/dates";
 import { companyToday } from "@/lib/today";
@@ -87,7 +87,7 @@ async function QueueContent({ searchParams }: { searchParams: PageProps<"/queue"
       {items.length === 0 ? (
         <EmptyState>{product ? `No ${PRODUCT_LABEL[product].toLowerCase()} assets here.` : EMPTY[tab.key]}</EmptyState>
       ) : (
-        <div className="overflow-hidden rounded-xl border bg-card">
+        <div className="border-t">
           <Table>
             <TableHeader>
               <TableRow>
@@ -157,11 +157,11 @@ function QueueRowView({ item, today }: { item: QueueItem; today: string }) {
 
 export default function QueuePage({ searchParams }: PageProps<"/queue">) {
   return (
-    <>
+    <PageShell>
       <PageHeader title="Review queue" />
       <Suspense fallback={<TableSkeleton label="Loading the queue" />}>
         <QueueContent searchParams={searchParams} />
       </Suspense>
-    </>
+    </PageShell>
   );
 }

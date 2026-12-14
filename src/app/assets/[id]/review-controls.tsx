@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { Severity } from "@/lib/domain";
 import { addComment, approveAsset, assignToMe, requestChanges, resolveFlag, type ActionResult } from "./actions";
 
-function useAction() {
+export function useAction() {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string>();
   const perform = (action: () => Promise<ActionResult>, onSuccess?: () => void) => {
@@ -22,7 +22,7 @@ function useAction() {
   return { pending, error, perform };
 }
 
-function ErrorText({ error }: { error?: string }) {
+export function ErrorText({ error }: { error?: string }) {
   if (!error) return null;
   return (
     <p role="alert" className="text-sm text-destructive">
@@ -54,6 +54,7 @@ export function DecisionPanel({
   assigneeName,
   openBlockers,
   acceptedBlockers,
+  copyComments,
 }: {
   assetId: string;
   versionId: string;
@@ -62,6 +63,8 @@ export function DecisionPanel({
   assigneeName: string | null;
   openBlockers: number;
   acceptedBlockers: number;
+  /** Reviewer comments on passages of this version, sent along with the request. */
+  copyComments: number;
 }) {
   const { pending, error, perform } = useAction();
   const [requesting, setRequesting] = useState(false);
@@ -71,36 +74,29 @@ export function DecisionPanel({
   const canApprove = openBlockers === 0 && acceptedBlockers === 0;
 
   return (
-    <section className="space-y-3 rounded-xl border bg-card p-4" aria-label="Decision">
+    <section className="flex shrink-0 flex-col items-start gap-1.5 lg:max-w-md lg:items-end" aria-label="Decision">
       <div className="flex flex-wrap items-center gap-2">
         {!assignedToMe ? (
-          <Button variant="outline" disabled={pending} onClick={() => perform(() => assignToMe(assetId))}>
+          <Button variant="ghost" size="sm" disabled={pending} onClick={() => perform(() => assignToMe(assetId))}>
             <UserPlusIcon aria-hidden />
             {assigneeName ? `Take over from ${assigneeName}` : "Assign to me"}
           </Button>
         ) : null}
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <Button variant="outline" disabled={pending || requesting} onClick={() => setRequesting(true)}>
-            <MessageSquareWarningIcon aria-hidden />
-            Request changes
-          </Button>
-          <Button
-            disabled={pending || !canApprove}
-            aria-describedby={reasonId}
-            onClick={() => perform(() => approveAsset({ assetId, versionId }))}
-            className="bg-emerald-600 text-white hover:bg-emerald-700"
-          >
-            <CheckIcon aria-hidden />
-            Approve v{versionNumber}
-          </Button>
-        </div>
+        <Button variant="outline" size="sm" disabled={pending || requesting} onClick={() => setRequesting(true)}>
+          <MessageSquareWarningIcon aria-hidden />
+          Request changes
+        </Button>
+        <Button size="sm" disabled={pending || !canApprove} aria-describedby={reasonId} onClick={() => perform(() => approveAsset({ assetId, versionId }))}>
+          <CheckIcon aria-hidden />
+          Approve v{versionNumber}
+        </Button>
       </div>
-      <p id={reasonId} className="text-right text-xs text-muted-foreground">
+      <p id={reasonId} className="text-xs text-muted-foreground lg:text-right">
         {approvalHint(versionNumber, openBlockers, acceptedBlockers)}
       </p>
 
       {requesting ? (
-        <div className="space-y-2 border-t pt-3">
+        <div className="w-full space-y-2 pt-1 lg:w-96">
           <Label htmlFor={commentId}>What needs to change?</Label>
           <Textarea
             id={commentId}
@@ -108,7 +104,13 @@ export function DecisionPanel({
             onChange={(e) => setComment(e.target.value)}
             rows={3}
             maxLength={2000}
-            placeholder="This goes to the marketer and stays in the comment thread."
+            placeholder={
+              copyComments
+                ? copyComments === 1
+                  ? "Summarize for the marketer. Your comment on the copy goes with it."
+                  : `Summarize for the marketer. Your ${copyComments} comments on the copy go with it.`
+                : "This goes to the marketer and stays in the comment thread."
+            }
             autoFocus
           />
           <div className="flex justify-end gap-2">
@@ -147,7 +149,7 @@ export function FlagActions({ assetId, flagIds, severity }: { assetId: string; f
 
   if (dismissing) {
     return (
-      <div className="space-y-2 border-t pt-2">
+      <div className="space-y-2 pt-1">
         <Label htmlFor={reasonId} className="text-xs">
           Why is this OK? {needsReason ? "(required for blockers)" : "(optional)"}
         </Label>
@@ -179,7 +181,7 @@ export function FlagActions({ assetId, flagIds, severity }: { assetId: string; f
   }
 
   return (
-    <div className="space-y-1.5 border-t pt-2">
+    <div className="space-y-1.5 pt-1">
       <div className="flex gap-2">
         <Button
           size="sm"
@@ -203,11 +205,11 @@ export function CommentForm({ assetId, versionId }: { assetId: string; versionId
   const [body, setBody] = useState("");
   const id = useId();
   return (
-    <div className="space-y-2 border-t pt-3">
+    <div className="space-y-2">
       <Label htmlFor={id} className="sr-only">
         Add a comment
       </Label>
-      <Textarea id={id} value={body} onChange={(e) => setBody(e.target.value)} rows={2} maxLength={2000} placeholder="Add a comment" />
+      <Textarea id={id} value={body} onChange={(e) => setBody(e.target.value)} rows={2} maxLength={2000} placeholder="Comment on the whole asset" />
       <div className="flex justify-end">
         <Button size="sm" disabled={pending || !body.trim()} onClick={() => perform(() => addComment({ assetId, versionId, body }), () => setBody(""))}>
           {pending ? "Posting…" : "Post comment"}

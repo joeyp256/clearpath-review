@@ -62,6 +62,10 @@ export type Comment = {
   version_id: string | null;
   author_id: string;
   body: string;
+  /** Set when the comment is on a passage of the copy (offsets into that version's body). */
+  quote: string | null;
+  start_offset: number | null;
+  end_offset: number | null;
   created_at: string;
 };
 
@@ -165,7 +169,7 @@ export async function getAssetDetail(id: string, versionNumber?: number): Promis
       .order("version_number", { ascending: false }),
     client
       .from("comments")
-      .select("id, version_id, author_id, body, created_at")
+      .select("id, version_id, author_id, body, quote, start_offset, end_offset, created_at")
       .eq("asset_id", id)
       .order("created_at"),
     client

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mortgageLandingPage } from "@/fixtures/seed-assets";
 import { flagDisplay, missingLabel } from "./flag-display";
-import { segmentText } from "./highlight";
+import { segmentText, trimRange } from "./highlight";
 import { runRules } from "./rules";
 import { tallyFlags, tallyLabel, verdictOf } from "./verdict";
 
@@ -100,5 +100,24 @@ describe("flagDisplay", () => {
       regulation: "AI review",
       reference: null,
     });
+  });
+});
+
+describe("trimRange", () => {
+  it("drops whitespace at either end of a selection", () => {
+    expect(trimRange("  Act now.\n", 0, 11)).toEqual({ start: 2, end: 10 });
+  });
+  it("accepts a selection made backwards", () => {
+    expect(trimRange("Act now", 7, 4)).toEqual({ start: 4, end: 7 });
+  });
+  it("rejects a selection of only whitespace", () => {
+    expect(trimRange("a   b", 1, 4)).toBeNull();
+  });
+  it("comment ranges segment alongside flags, flags ranked first", () => {
+    const segments = segmentText("lowest rate", [
+      { id: "c", start: 0, end: 11 },
+      { id: "f", start: 7, end: 11, severity: "warning" },
+    ]);
+    expect(segments.map((s) => s.spans.map((x) => x.id))).toEqual([["c"], ["f", "c"]]);
   });
 });

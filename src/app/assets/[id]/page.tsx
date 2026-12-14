@@ -2,26 +2,27 @@ import { Suspense } from "react";
 import { WorkspaceSkeleton } from "@/components/skeletons";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeftIcon, CheckCircle2Icon } from "lucide-react";
+import { ArrowLeftIcon, CheckCircle2Icon, TextCursorInputIcon } from "lucide-react";
 import { cn } from "cn";
 import { AiReviewStatus } from "@/components/ai-review-status";
 import { AuditTimeline } from "@/components/audit-timeline";
 import { DueBadge, StatusBadge } from "@/components/badges";
 import { FlagCard } from "@/components/flag-card";
 import { groupFlags } from "@/lib/flag-groups";
-import { HighlightedCopy, type CopySpan } from "@/components/highlighted-copy";
-import { EmptyState } from "@/components/page-header";
+import type { CommentSpan, CopySpan } from "@/components/highlighted-copy";
 import { RiskSummary } from "@/components/risk-summary";
+import { WorkspaceTabs } from "@/components/workspace-tabs";
 import { VersionDiff } from "@/components/version-diff";
 import { buttonVariants } from "@/components/ui/button";
 import { formatDate, formatTimestamp } from "@/lib/dates";
 import { companyToday } from "@/lib/today";
 import { CHANNEL_LABEL, PRODUCT_LABEL } from "@/lib/domain";
-import { getAssetDetail, type AssetDetail, type AuditEvent, type Flag } from "@/lib/queries";
+import { getAssetDetail, type AssetDetail, type AuditEvent, type Comment, type Flag } from "@/lib/queries";
 import { ROLE_HOME } from "@/lib/roles";
 import { aiReviewState } from "@/lib/ai-state";
 import { getViewer } from "@/lib/viewer";
 import { diffStats, wordDiff } from "@/lib/word-diff";
+import { CommentableCopy, QuoteButton } from "./commentable-copy";
 import { CommentForm, DecisionPanel, FlagActions } from "./review-controls";
 
 async function AssetWorkspace({ params, searchParams }: PageProps<"/assets/[id]">) {
@@ -60,112 +61,156 @@ async function AssetWorkspace({ params, searchParams }: PageProps<"/assets/[id]"
     status: f.status,
   }));
 
-  return (
-    <div className="space-y-6">
-      <div className="space-y-3">
-        <Link href={ROLE_HOME[role]} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-          <ArrowLeftIcon className="size-3.5" aria-hidden />
-          {role === "reviewer" ? "Review queue" : "My submissions"}
-        </Link>
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight">{asset.title}</h1>
-          <StatusBadge status={asset.status} />
-        </div>
-        <AssetFacts detail={detail} today={today} />
-      </div>
-
-      {query.submitted === "1" ? (
-        <p className="flex items-center gap-2 text-sm">
-          <CheckCircle2Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          Submitted for review.
-        </p>
-      ) : null}
-      {query.resubmitted === "1" ? (
-        <p className="flex items-center gap-2 text-sm">
-          <CheckCircle2Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          Resubmitted as v{asset.latest_version_number}.
-        </p>
-      ) : null}
-
-      <VersionBar detail={detail} isLatest={isLatest} />
-      <RiskSummary flags={flags} />
-      <AiReviewStatus
-        assetId={asset.id}
-        versionId={version.id}
-        state={aiState}
-        aiFlags={flags.filter((f) => f.source === "llm").length}
-        canRetry={isLatest}
-      />
-      {canDecide ? (
-        <DecisionPanel
-          assetId={asset.id}
-          versionId={version.id}
-          versionNumber={version.version_number}
-          assignedToMe={asset.assignee_id === viewer.id}
-          assigneeName={asset.assignee_id === viewer.id ? null : asset.assignee_name}
-          openBlockers={countIssues(flags, "open")}
-          acceptedBlockers={countIssues(flags, "accepted")}
-        />
-      ) : (
-        <StatusNote detail={detail} canResubmit={canResubmit} />
-      )}
-
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
-        <section className="h-fit rounded-xl border bg-card lg:sticky lg:top-6">
-          <header className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5">
-            {previous ? (
-              <nav className="flex gap-1 rounded-lg bg-muted p-0.5 text-sm" aria-label="Copy view">
-                <Link
-                  href={versionHref()}
-                  aria-current={!showDiff ? "page" : undefined}
-                  className={cn("rounded-md px-2.5 py-0.5 font-medium", !showDiff ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground")}
-                >
-                  Copy · v{version.version_number}
-                </Link>
-                <Link
-                  href={versionHref("changes")}
-                  aria-current={showDiff ? "page" : undefined}
-                  className={cn("rounded-md px-2.5 py-0.5 font-medium", showDiff ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground")}
-                >
-                  Changes since v{previous.version_number}
-                </Link>
-              </nav>
-            ) : (
-              <h2 className="text-sm font-semibold">Copy · v{version.version_number}</h2>
-            )}
-            {showDiff && stats ? (
-              <span className="text-xs text-muted-foreground tabular-nums">
-                <span className="text-emerald-700">+{stats.added}</span> / <span className="text-red-700">−{stats.removed}</span> words
+  const issues = groupFlags(flags).length;
+  // Comments on a passage of the version on screen, in reading order.
+  const onCopy = detail.comments
+    .filter((c) => c.version_id === version.id && c.quote !== null)
+    .sort((a, b) => a.start_offset! - b.start_offset!);
+  const commentSpans: CommentSpan[] = onCopy.map((c) => ({ id: c.id, start: c.start_offset!, end: c.end_offset! }));
+  const reviewerNotes = onCopy.filter((c) => users.get(c.author_id)?.role === "reviewer").length;
+  const copyToolbar = (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <VersionPicker detail={detail} />
+      {previous ? (
+        <nav className="flex gap-3 text-sm" aria-label="Copy view">
+          <Link
+            href={versionHref()}
+            aria-current={!showDiff ? "page" : undefined}
+            className={cn(!showDiff ? "font-medium" : "text-muted-foreground hover:text-foreground")}
+          >
+            Copy
+          </Link>
+          <Link
+            href={versionHref("changes")}
+            aria-current={showDiff ? "page" : undefined}
+            className={cn(showDiff ? "font-medium" : "text-muted-foreground hover:text-foreground")}
+          >
+            Changes since v{previous.version_number}
+            {stats ? (
+              <span className="ml-1.5 text-xs tabular-nums">
+                <span className="text-emerald-700">+{stats.added}</span> <span className="text-red-700">−{stats.removed}</span>
               </span>
             ) : null}
-          </header>
-          <div className="max-h-[70vh] overflow-y-auto p-4">
-            {showDiff && diff ? <VersionDiff parts={diff} /> : <HighlightedCopy body={version.body} spans={spans} />}
+          </Link>
+        </nav>
+      ) : null}
+    </div>
+  );
+
+  return (
+    // On large screens the workspace fills the window and each pane scrolls on its own.
+    <div className="flex flex-col lg:h-dvh">
+      <header className="shrink-0 space-y-3 border-b px-4 py-4 md:px-6">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between lg:gap-8">
+          <div className="min-w-0 flex-1 space-y-1">
+            <Link href={ROLE_HOME[role]} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+              <ArrowLeftIcon className="size-3" aria-hidden />
+              {role === "reviewer" ? "Review queue" : "My submissions"}
+            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-xl font-semibold tracking-tight">{asset.title}</h1>
+              <StatusBadge status={asset.status} />
+            </div>
+            <AssetFacts detail={detail} today={today} />
+          </div>
+          {canDecide ? (
+            <DecisionPanel
+              assetId={asset.id}
+              versionId={version.id}
+              versionNumber={version.version_number}
+              assignedToMe={asset.assignee_id === viewer.id}
+              assigneeName={asset.assignee_id === viewer.id ? null : asset.assignee_name}
+              openBlockers={countIssues(flags, "open")}
+              acceptedBlockers={countIssues(flags, "accepted")}
+              copyComments={reviewerNotes}
+            />
+          ) : (
+            <StatusNote detail={detail} canResubmit={canResubmit} />
+          )}
+        </div>
+        <RiskSummary flags={flags} />
+        {query.submitted === "1" || query.resubmitted === "1" ? (
+          <p className="flex items-center gap-2 text-sm">
+            <CheckCircle2Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            {query.submitted === "1" ? "Submitted for review." : `Resubmitted as v${asset.latest_version_number}.`}
+          </p>
+        ) : null}
+        {!isLatest ? (
+          <p className="text-sm">
+            <span className="mr-2 inline-block size-1.5 rounded-full bg-amber-500 align-middle" aria-hidden />
+            You&apos;re viewing v{version.version_number}, an older version. Decisions apply only to the{" "}
+            <Link href={`/assets/${asset.id}`} className="font-medium underline underline-offset-4">
+              latest version (v{asset.latest_version_number})
+            </Link>
+            .
+          </p>
+        ) : null}
+      </header>
+
+      <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(340px,400px)]">
+        <section className="min-h-0 overflow-y-auto" aria-label="Copy">
+          <div className="sticky top-0 z-10 border-b bg-background/95 px-4 py-2 backdrop-blur md:px-8">{copyToolbar}</div>
+          <div className="max-w-3xl space-y-6 px-4 py-6 md:px-8 md:py-8">
+            {showDiff && diff ? (
+              <VersionDiff parts={diff} />
+            ) : (
+              <CommentableCopy assetId={asset.id} versionId={version.id} body={version.body} flags={spans} comments={commentSpans} />
+            )}
+            <p className="border-t pt-3 text-xs text-muted-foreground">
+              v{version.version_number} submitted by {users.get(version.submitted_by)?.name ?? "Unknown user"},{" "}
+              {formatTimestamp(version.submitted_at)}
+              {version.change_note ? <span className="mt-1 block text-sm text-foreground">What changed: {version.change_note}</span> : null}
+            </p>
           </div>
         </section>
 
-        <section className="space-y-5" aria-label="Flags">
-          {flags.length === 0 ? (
-            <EmptyState>The pre-screen found no issues in this version.</EmptyState>
-          ) : (
-            <>
-              <FlagGroup title="In the copy" flags={located} detail={detail} canResolve={canDecide} />
-              <FlagGroup title="Missing disclosures" flags={missing} detail={detail} canResolve={canDecide} />
-            </>
-          )}
-        </section>
-      </div>
-
-      <div className="grid items-start gap-6 lg:grid-cols-2">
-        <section className="space-y-3 rounded-xl border bg-card p-4">
-          <h2 className="text-sm font-semibold">Comments</h2>
-          <Comments detail={detail} />
-          <CommentForm assetId={asset.id} versionId={version.id} />
-        </section>
-        <section className="space-y-3 rounded-xl border bg-card p-4">
-          <h2 className="text-sm font-semibold">Activity</h2>
-          <AuditTimeline events={detail.audit} users={users} />
-        </section>
+        <aside className="flex min-h-0 flex-col overflow-y-auto border-t lg:border-t-0 lg:border-l" aria-label="Review panel">
+          <WorkspaceTabs
+            tabs={[
+              {
+                key: "comments",
+                label: "Comments",
+                count: detail.comments.length,
+                content: <CommentsPanel detail={detail} onCopy={onCopy} canSelect={!showDiff} />,
+              },
+              {
+                key: "checks",
+                label: "Checks",
+                count: issues,
+                content: (
+                  <>
+                    <div className="border-b px-4 py-3">
+                      <AiReviewStatus
+                        assetId={asset.id}
+                        versionId={version.id}
+                        state={aiState}
+                        aiFlags={groupFlags(flags.filter((f) => f.source === "llm")).length}
+                        canRetry={isLatest}
+                      />
+                    </div>
+                    {flags.length === 0 ? (
+                      <p className="px-4 py-6 text-sm text-muted-foreground">The rules found no issues in this version.</p>
+                    ) : (
+                      <>
+                        <FlagGroup title="In the copy" flags={located} detail={detail} canResolve={canDecide} />
+                        <FlagGroup title="Missing disclosures" flags={missing} detail={detail} canResolve={canDecide} />
+                      </>
+                    )}
+                  </>
+                ),
+              },
+              {
+                key: "activity",
+                label: "Activity",
+                content: (
+                  <div className="px-4 py-4">
+                    <AuditTimeline events={detail.audit} users={users} />
+                  </div>
+                ),
+              },
+            ]}
+          />
+        </aside>
       </div>
     </div>
   );
@@ -184,8 +229,7 @@ function lastEvent(audit: AuditEvent[], action: string): AuditEvent | undefined 
 function StatusNote({ detail, canResubmit }: { detail: AssetDetail; canResubmit: boolean }) {
   const { asset, audit, users } = detail;
   const actor = (e?: AuditEvent) => (e?.actor_id ? users.get(e.actor_id)?.name : undefined) ?? "a reviewer";
-  let text: string | null = null;
-  const tone = "border-border bg-card";
+  let text: string;
   if (asset.status === "approved") {
     const e = lastEvent(audit, "approved");
     const v = e?.metadata.version_number;
@@ -193,94 +237,75 @@ function StatusNote({ detail, canResubmit }: { detail: AssetDetail; canResubmit:
   } else if (asset.status === "changes_requested") {
     const e = lastEvent(audit, "changes_requested");
     const when = e ? `, ${formatTimestamp(e.created_at)}` : "";
-    if (canResubmit) {
-      return (
-        <div className={cn("flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm", tone)}>
-          <span>
-            {actor(e)} requested changes{when}.
-          </span>
-          <Link href={`/assets/${asset.id}/resubmit`} className={buttonVariants({ size: "sm" })}>
-            Revise &amp; resubmit
-          </Link>
-        </div>
-      );
-    }
-    text = `${actor(e)} requested changes${when}. Waiting on ${asset.created_by_name}.`;
+    text = canResubmit
+      ? `${actor(e)} requested changes${when}.`
+      : `${actor(e)} requested changes${when}. Waiting on ${asset.created_by_name}.`;
   } else {
     text = asset.assignee_name ? `In review with ${asset.assignee_name}.` : "Not assigned yet.";
   }
-  return <p className={cn("rounded-xl border px-4 py-3 text-sm", tone)}>{text}</p>;
-}
-
-function AssetFacts({ detail, today }: { detail: AssetDetail; today: string }) {
-  const { asset } = detail;
-  const facts = [
-    PRODUCT_LABEL[asset.product_type],
-    CHANNEL_LABEL[asset.channel] + (asset.partner_name ? ` · ${asset.partner_name}` : ""),
-    `Submitted by ${asset.created_by_name}`,
-    asset.assignee_name ? `Assigned to ${asset.assignee_name}` : "Unassigned",
-  ];
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-      {facts.map((fact) => (
-        <span key={fact} className="after:ml-2 after:content-['·']">
-          {fact}
-        </span>
-      ))}
-      <span>Launches {formatDate(asset.launch_date)}</span>
-      <DueBadge launchDate={asset.launch_date} today={today} status={asset.status} />
+    <div className="flex shrink-0 flex-col items-start gap-2 text-sm lg:max-w-sm lg:items-end">
+      <p className="text-muted-foreground lg:text-right">{text}</p>
+      {canResubmit ? (
+        <Link href={`/assets/${asset.id}/resubmit`} className={buttonVariants({ size: "sm" })}>
+          Revise &amp; resubmit
+        </Link>
+      ) : null}
     </div>
   );
 }
 
-function VersionBar({ detail, isLatest }: { detail: AssetDetail; isLatest: boolean }) {
-  const { asset, version, versions, users } = detail;
-  const submitter = users.get(version.submitted_by)?.name ?? "Unknown user";
+function AssetFacts({ detail, today }: { detail: AssetDetail; today: string }) {
+  const { asset } = detail;
+  const facts: [string, string][] = [
+    ["Product", PRODUCT_LABEL[asset.product_type]],
+    ["Channel", CHANNEL_LABEL[asset.channel]],
+    ...(asset.partner_name ? ([["Partner", asset.partner_name]] as [string, string][]) : []),
+    ["Submitter", asset.created_by_name],
+    ["Reviewer", asset.assignee_name ?? "Unassigned"],
+  ];
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-muted-foreground">Version</span>
-        <nav className="flex gap-1" aria-label="Versions">
-          {versions.map((v) => {
-            const active = v.id === version.id;
-            const latest = v.id === asset.latest_version_id;
-            return (
-              <Link
-                key={v.id}
-                href={latest ? `/assets/${asset.id}` : `/assets/${asset.id}?v=${v.version_number}`}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "rounded-md border px-2 py-0.5 text-xs font-medium tabular-nums transition-colors",
-                  active ? "border-foreground bg-foreground text-background" : "hover:bg-muted",
-                )}
-              >
-                v{v.version_number}
-                {latest ? " · latest" : ""}
-                {v.id === asset.approved_version_id ? " · approved" : ""}
-              </Link>
-            );
-          })}
-        </nav>
-        <span className="text-muted-foreground">
-          Submitted by {submitter} · {formatTimestamp(version.submitted_at)}
-        </span>
+    <dl className="flex flex-wrap gap-x-5 gap-y-1 pt-1 text-sm">
+      {facts.map(([term, value]) => (
+        <div key={term} className="flex gap-1.5">
+          <dt className="text-muted-foreground">{term}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+      <div className="flex items-center gap-1.5">
+        <dt className="text-muted-foreground">Launch</dt>
+        <dd className="flex items-center gap-2">
+          {formatDate(asset.launch_date)}
+          <DueBadge launchDate={asset.launch_date} today={today} status={asset.status} />
+        </dd>
       </div>
-      {version.change_note ? (
-        <p className="text-sm">
-          <span className="text-muted-foreground">What changed: </span>
-          {version.change_note}
-        </p>
-      ) : null}
-      {!isLatest ? (
-        <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
-          You&apos;re viewing v{version.version_number}, an older version. Decisions apply only to the{" "}
-          <Link href={`/assets/${asset.id}`} className="font-medium underline underline-offset-4">
-            latest version (v{asset.latest_version_number})
+    </dl>
+  );
+}
+
+function VersionPicker({ detail }: { detail: AssetDetail }) {
+  const { asset, version, versions } = detail;
+  return (
+    <nav className="flex items-center gap-1 text-sm" aria-label="Versions">
+      {versions.map((v) => {
+        const active = v.id === version.id;
+        const latest = v.id === asset.latest_version_id;
+        return (
+          <Link
+            key={v.id}
+            href={latest ? `/assets/${asset.id}` : `/assets/${asset.id}?v=${v.version_number}`}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "rounded px-2 py-0.5 tabular-nums transition-colors",
+              active ? "bg-background font-medium shadow-xs ring-1 ring-border" : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            v{v.version_number}
+            {v.id === asset.approved_version_id ? " · approved" : ""}
           </Link>
-          .
-        </p>
-      ) : null}
-    </div>
+        );
+      })}
+    </nav>
   );
 }
 
@@ -288,45 +313,92 @@ function FlagGroup({ title, flags, detail, canResolve }: { title: string; flags:
   if (flags.length === 0) return null;
   const groups = groupFlags(flags);
   return (
-    <div className="space-y-2">
-      <h3 className="text-sm font-medium">
-        {title} <span className="ml-1 font-normal tabular-nums text-muted-foreground">{groups.length}</span>
+    <section>
+      <h3 className="border-b bg-muted/40 px-4 py-1.5 text-xs font-medium text-muted-foreground">
+        {title} <span className="ml-1 tabular-nums">{groups.length}</span>
       </h3>
-      {groups.map((group) => (
-        <FlagCard
-          key={group[0].id}
-          flags={group}
-          users={detail.users}
-          actions={
-            canResolve ? <FlagActions assetId={detail.asset.id} flagIds={group.map((f) => f.id)} severity={group[0].severity} /> : undefined
-          }
-        />
-      ))}
+      <div className="divide-y border-b">
+        {groups.map((group) => (
+          <FlagCard
+            key={group[0].id}
+            flags={group}
+            users={detail.users}
+            actions={
+              canResolve ? (
+                <FlagActions assetId={detail.asset.id} flagIds={group.map((f) => f.id)} severity={group[0].severity} />
+              ) : undefined
+            }
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** Comments on passages of this version first (in reading order), then the general thread. */
+function CommentsPanel({ detail, onCopy, canSelect }: { detail: AssetDetail; onCopy: Comment[]; canSelect: boolean }) {
+  const { asset, version, comments } = detail;
+  const onCopyIds = new Set(onCopy.map((c) => c.id));
+  const thread = comments.filter((c) => !onCopyIds.has(c.id));
+  return (
+    <div>
+      {canSelect ? (
+        <p className="flex items-center gap-2 border-b px-4 py-3 text-sm text-muted-foreground">
+          <TextCursorInputIcon className="size-4 shrink-0" aria-hidden />
+          Select text in the copy to comment on it.
+        </p>
+      ) : null}
+      {onCopy.length ? (
+        <section>
+          <h3 className="border-b bg-muted/40 px-4 py-1.5 text-xs font-medium text-muted-foreground">
+            On the copy <span className="ml-1 tabular-nums">{onCopy.length}</span>
+          </h3>
+          <ul className="divide-y border-b">
+            {onCopy.map((c) => (
+              <CommentItem key={c.id} comment={c} detail={detail} />
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      <section>
+        <h3 className="border-b bg-muted/40 px-4 py-1.5 text-xs font-medium text-muted-foreground">
+          Discussion <span className="ml-1 tabular-nums">{thread.length || ""}</span>
+        </h3>
+        {thread.length ? (
+          <ul className="divide-y border-b">
+            {thread.map((c) => (
+              <CommentItem key={c.id} comment={c} detail={detail} />
+            ))}
+          </ul>
+        ) : null}
+        <div className="px-4 py-3">
+          <CommentForm assetId={asset.id} versionId={version.id} />
+        </div>
+      </section>
     </div>
   );
 }
 
-function Comments({ detail }: { detail: AssetDetail }) {
-  const { comments, versions, users } = detail;
-  if (comments.length === 0) return <p className="text-sm text-muted-foreground">No comments yet.</p>;
-  const versionNumber = new Map(versions.map((v) => [v.id, v.version_number]));
+function CommentItem({ comment: c, detail }: { comment: Comment; detail: AssetDetail }) {
+  const author = detail.users.get(c.author_id);
+  const v = c.version_id ? detail.versions.find((x) => x.id === c.version_id)?.version_number : undefined;
+  const otherVersion = c.version_id !== detail.version.id;
   return (
-    <ul className="space-y-3">
-      {comments.map((c) => {
-        const author = users.get(c.author_id);
-        const v = c.version_id ? versionNumber.get(c.version_id) : undefined;
-        return (
-          <li key={c.id} className="space-y-1 rounded-lg bg-muted/50 p-3">
-            <p className="text-xs text-muted-foreground">
-              <span className="font-medium text-foreground">{author?.name ?? "Unknown user"}</span>
-              {author ? ` · ${author.title}` : ""} · {formatTimestamp(c.created_at)}
-              {v ? ` · on v${v}` : ""}
-            </p>
-            <p className="text-sm whitespace-pre-wrap">{c.body}</p>
-          </li>
-        );
-      })}
-    </ul>
+    <li data-comment-id={c.id} className="scroll-mt-16 space-y-1.5 px-4 py-3 transition-colors data-[focused=true]:bg-muted">
+      <p className="text-xs text-muted-foreground">
+        <span className="font-medium text-foreground">{author?.name ?? "Unknown user"}</span>
+        {author ? ` · ${author.title}` : ""} · {formatTimestamp(c.created_at)}
+        {v && otherVersion ? ` · on v${v}` : ""}
+      </p>
+      {c.quote ? (
+        otherVersion ? (
+          <p className="line-clamp-3 border-l-2 border-yellow-400/60 pl-2 text-sm text-muted-foreground">{c.quote}</p>
+        ) : (
+          <QuoteButton commentId={c.id} quote={c.quote} />
+        )
+      ) : null}
+      <p className="text-sm whitespace-pre-wrap">{c.body}</p>
+    </li>
   );
 }
 

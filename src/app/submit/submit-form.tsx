@@ -39,8 +39,8 @@ export function SubmitForm({ today }: { today: string }) {
   });
 
   return (
-    <form action={formAction} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
-      <div className="space-y-5 rounded-xl border bg-card p-5">
+    <form action={formAction} className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="space-y-5">
         <Field label="Title" error={errors.title} name="title">
           <Input {...fieldProps("title")} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Holiday personal loan email" maxLength={200} />
         </Field>

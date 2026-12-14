@@ -17,7 +17,7 @@ function Loading({ label, children }: { label: string; children: React.ReactNode
 export function TableSkeleton({ rows = 5, label = "Loading" }: { rows?: number; label?: string }) {
   return (
     <Loading label={label}>
-      <div className="overflow-hidden rounded-xl border bg-card">
+      <div className="border-t">
         <div className="border-b px-4 py-3">
           <Skeleton className="h-4 w-1/3" />
         </div>
@@ -40,18 +40,21 @@ export function TableSkeleton({ rows = 5, label = "Loading" }: { rows?: number; 
 export function WorkspaceSkeleton() {
   return (
     <Loading label="Loading the asset">
-      <div className="space-y-6">
-        <div className="space-y-3">
-          <Skeleton className="h-4 w-28" />
-          <Skeleton className="h-8 w-2/3" />
-          <Skeleton className="h-4 w-1/2" />
+      <div className="flex flex-col lg:h-dvh">
+        <div className="space-y-3 border-b px-4 py-4 md:px-6">
+          <Skeleton className="h-3 w-24" />
+          <Skeleton className="h-6 w-2/5" />
+          <Skeleton className="h-4 w-3/5" />
+          <Skeleton className="h-4 w-1/4" />
         </div>
-        <Skeleton className="h-12 w-full rounded-xl" />
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
-          <Skeleton className="h-72 rounded-xl" />
-          <div className="space-y-3">
-            <Skeleton className="h-32 rounded-xl" />
-            <Skeleton className="h-32 rounded-xl" />
+        <div className="grid flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]">
+          <div className="bg-muted/40 px-4 py-6 md:px-6">
+            <Skeleton className="mx-auto h-72 max-w-2xl bg-muted-foreground/10" />
+          </div>
+          <div className="space-y-4 border-l px-4 py-4">
+            <Skeleton className="h-5 w-48" />
+            <Skeleton className="h-24" />
+            <Skeleton className="h-24" />
           </div>
         </div>
       </div>
@@ -62,9 +65,9 @@ export function WorkspaceSkeleton() {
 export function FormSkeleton() {
   return (
     <Loading label="Loading the form">
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <Skeleton className="h-[28rem] rounded-xl" />
-        <Skeleton className="h-48 rounded-xl" />
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <Skeleton className="h-[28rem]" />
+        <Skeleton className="h-48" />
       </div>
     </Loading>
   );

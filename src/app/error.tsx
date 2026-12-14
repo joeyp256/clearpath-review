@@ -13,7 +13,7 @@ export default function PageError({ error, retry }: { error: unknown; retry: () 
   const digest = typeof error === "object" && error !== null && "digest" in error ? String(error.digest) : null;
 
   return (
-    <div className="mx-auto max-w-md space-y-4 rounded-xl border bg-card p-8 text-center">
+    <div className="mx-auto mt-16 max-w-md space-y-4 px-4 text-center">
       <TriangleAlertIcon className="mx-auto size-6 text-amber-600" aria-hidden />
       <div className="space-y-1">
         <h1 className="text-lg font-semibold">This page didn&apos;t load</h1>

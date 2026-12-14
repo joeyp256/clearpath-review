@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { FormSkeleton } from "@/components/skeletons";
 import Link from "next/link";
-import { EmptyState, PageHeader } from "@/components/page-header";
+import { EmptyState, PageHeader, PageShell } from "@/components/page-header";
 import { companyToday } from "@/lib/today";
 import { getViewerRole } from "@/lib/viewer";
 import { SubmitForm } from "./submit-form";
@@ -24,11 +24,11 @@ async function SubmitContent() {
 
 export default function SubmitPage() {
   return (
-    <>
+    <PageShell>
       <PageHeader title="New submission" />
       <Suspense fallback={<FormSkeleton />}>
         <SubmitContent />
       </Suspense>
-    </>
+    </PageShell>
   );
 }

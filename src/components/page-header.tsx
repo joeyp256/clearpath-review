@@ -1,3 +1,8 @@
+/** The padded, centered column every page uses except the asset workspace, which fills the screen. */
+export function PageShell({ children }: { children: React.ReactNode }) {
+  return <div className="mx-auto w-full max-w-6xl px-4 py-6 md:px-8 md:py-8">{children}</div>;
+}
+
 export function PageHeader({ title, description }: { title: string; description?: string }) {
   return (
     <div className="mb-6">
@@ -9,7 +14,7 @@ export function PageHeader({ title, description }: { title: string; description?
 
 export function EmptyState({ children }: { children: React.ReactNode }) {
   return (
-    <div className="rounded-xl border border-dashed p-12 text-center text-sm text-muted-foreground">
+    <div className="py-12 text-center text-sm text-muted-foreground">
       {children}
     </div>
   );

@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { TableSkeleton } from "@/components/skeletons";
 import Link from "next/link";
 import { DueBadge, StatusBadge, VerdictBadge } from "@/components/badges";
-import { EmptyState, PageHeader } from "@/components/page-header";
+import { EmptyState, PageHeader, PageShell } from "@/components/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDate, formatTimestamp } from "@/lib/dates";
@@ -37,7 +37,7 @@ async function Submissions() {
 
   const today = await companyToday();
   return (
-    <div className="overflow-hidden rounded-xl border bg-card">
+    <div className="border-t">
       <Table>
         <TableHeader>
           <TableRow>
@@ -98,11 +98,11 @@ async function Submissions() {
 
 export default function MySubmissionsPage() {
   return (
-    <>
+    <PageShell>
       <PageHeader title="My submissions" />
       <Suspense fallback={<TableSkeleton rows={4} label="Loading your submissions" />}>
         <Submissions />
       </Suspense>
-    </>
+    </PageShell>
   );
 }

@@ -6,7 +6,7 @@ import { groupQuotes } from "@/lib/flag-groups";
 import type { Flag, User } from "@/lib/queries";
 
 /**
- * One issue: every match of a rule (same status) in one card, with one
+ * One issue, as a row in the flags list: every match of a rule (same status) in one card, with one
  * decision. Title, quotes and fix up front; explanation and citation behind Details.
  */
 export function FlagCard({ flags, users, actions }: { flags: Flag[]; users: Map<string, User>; actions?: React.ReactNode }) {
@@ -20,8 +20,8 @@ export function FlagCard({ flags, users, actions }: { flags: Flag[]; users: Map<
     <article
       data-flag-ids={flags.map((f) => f.id).join(" ")}
       className={cn(
-        "scroll-mt-24 space-y-2 rounded-lg border bg-card p-3 transition-shadow data-[focused=true]:ring-2 data-[focused=true]:ring-ring",
-        dismissed && "bg-muted/40",
+        "scroll-mt-16 space-y-2 px-4 py-3 transition-colors data-[focused=true]:bg-muted",
+        dismissed && "text-muted-foreground",
       )}
     >
       <header className="flex flex-wrap items-baseline gap-x-2 gap-y-1">

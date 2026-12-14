@@ -49,7 +49,7 @@ type Step =
   | { at: Date; do: "assign"; by: UserName }
   | { at: Date; do: "resolve"; by: UserName; ruleId: string; decision: "accepted" | "dismissed"; reason?: string }
   | { at: Date; do: "request_changes"; by: UserName; comment: string }
-  | { at: Date; do: "comment"; by: UserName; body: string }
+  | { at: Date; do: "comment"; by: UserName; body: string; quote?: string }
   | { at: Date; do: "resubmit"; by: UserName }
   | { at: Date; do: "approve"; by: UserName };
 
@@ -92,6 +92,13 @@ const STORIES: Story[] = [
       { at: ago(5, 22), do: "assign", by: "Scooby-Doo" },
       { at: ago(5, 21, 50), do: "resolve", by: "Scooby-Doo", ruleId: "trigger-term-closed-end", decision: "accepted" },
       {
+        at: ago(5, 21, 48),
+        do: "comment",
+        by: "Scooby-Doo",
+        quote: "payments of $336",
+        body: "Round numbers in a payment example read as a promise. Use the exact payment and footnote the APR and term.",
+      },
+      {
         at: ago(5, 21, 45),
         do: "request_changes",
         by: "Scooby-Doo",
@@ -112,6 +119,20 @@ const STORIES: Story[] = [
       { at: ago(4, 1, 49), do: "resolve", by: "Velma Dinkley", ruleId: "missing-equal-housing", decision: "accepted" },
       { at: ago(4, 1, 48), do: "resolve", by: "Velma Dinkley", ruleId: "rate-without-apr", decision: "accepted" },
       { at: ago(4, 1, 47), do: "resolve", by: "Velma Dinkley", ruleId: "trigger-term-closed-end", decision: "accepted" },
+      {
+        at: ago(4, 1, 45),
+        do: "comment",
+        by: "Velma Dinkley",
+        quote: "lowest fixed rate",
+        body: "Lowest compared to what? We need a dated source for this, or drop \"lowest\".",
+      },
+      {
+        at: ago(4, 1, 43),
+        do: "comment",
+        by: "Velma Dinkley",
+        quote: "Rates are climbing.",
+        body: "We can't say where rates are going. Please cut this line; it reads as pressure to act now.",
+      },
       {
         at: ago(4, 1, 40),
         do: "request_changes",
@@ -314,14 +335,25 @@ async function seedStory(story: Story, users: Map<UserName, string>, today: stri
         break;
       }
       case "comment": {
+        // A comment on a passage points at the first place the quote appears in this version.
+        let anchor = {};
+        if (step.quote) {
+          const start = asset.versions[versionIndex].body.indexOf(step.quote);
+          if (start < 0) throw new Error(`Seed comment quote not found in ${asset.key}: ${step.quote}`);
+          anchor = { quote: step.quote, start_offset: start, end_offset: start + step.quote.length };
+        }
         const commentId = await insert("comments", {
           asset_id: assetId,
           version_id: versionId,
           author_id: actor,
           body: step.body,
+          ...anchor,
           created_at: step.at.toISOString(),
         });
-        await audit(assetId, versionId, step.by, "commented", step.at, { comment_id: commentId });
+        await audit(assetId, versionId, step.by, "commented", step.at, {
+          comment_id: commentId,
+          ...(step.quote ? { quote: step.quote } : {}),
+        });
         break;
       }
       case "resubmit": {

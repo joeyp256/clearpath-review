@@ -4,7 +4,7 @@ import type { DiffPart } from "@/lib/word-diff";
 /** Inline word diff: removed words struck through in red, added words in green. */
 export function VersionDiff({ parts }: { parts: DiffPart[] }) {
   return (
-    <p className="text-sm leading-relaxed break-words whitespace-pre-wrap">
+    <p className="text-[15px] leading-7 break-words whitespace-pre-wrap">
       {parts.map((part, i) =>
         part.type === "same" ? (
           <span key={i}>{part.text}</span>

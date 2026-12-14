@@ -15,12 +15,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full bg-background antialiased`}>
-      <body className="min-h-full flex flex-col bg-muted/30">
+      <body className="min-h-full flex flex-col bg-background">
         <TooltipProvider>
           <SiteSidebar />
-          <div className="flex-1 md:pl-56">
-            <main className="mx-auto w-full max-w-6xl px-4 py-6 md:px-8 md:py-8">{children}</main>
-          </div>
+          <main className="min-w-0 flex-1 md:pl-56">{children}</main>
         </TooltipProvider>
       </body>
     </html>

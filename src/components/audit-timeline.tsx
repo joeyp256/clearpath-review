@@ -32,8 +32,10 @@ function describe(event: AuditEvent): { summary: string; detail?: string } {
       return { summary: `requested changes on ${v || "this version"}` };
     case "approved":
       return { summary: `approved ${v}` };
-    case "commented":
-      return { summary: "commented" };
+    case "commented": {
+      const quote = typeof m.quote === "string" ? m.quote : null;
+      return { summary: quote ? `commented on “${quote.length > 40 ? `${quote.slice(0, 40)}…` : quote}”` : "commented" };
+    }
     case "ai_review_completed": {
       const n = Number(m.llm_flags ?? 0);
       return { summary: `AI review added ${n} ${n === 1 ? "flag" : "flags"}` };

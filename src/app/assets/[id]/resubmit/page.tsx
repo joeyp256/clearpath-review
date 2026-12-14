@@ -3,7 +3,7 @@ import { FormSkeleton } from "@/components/skeletons";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeftIcon } from "lucide-react";
-import { EmptyState } from "@/components/page-header";
+import { EmptyState, PageShell } from "@/components/page-header";
 import { formatTimestamp } from "@/lib/dates";
 import type { Channel, ProductType } from "@/lib/domain";
 import { getAssetDetail, type AssetDetail } from "@/lib/queries";
@@ -71,26 +71,55 @@ async function Resubmit({ params }: { params: Promise<{ id: string }> }) {
   );
 }
 
-/** The reviewer's request-changes comment. The flags they accepted are tracked in the checklist. */
+/**
+ * What the reviewer said: the request-changes summary and their comments on
+ * passages of the version sent back. Flags they confirmed are in the checklist.
+ */
 function Feedback({ detail }: { detail: AssetDetail }) {
-  const { audit, comments, users } = detail;
+  const { audit, comments, users, version } = detail;
   const request = audit.findLast((e) => e.action === "changes_requested");
-  const comment = comments.find((c) => c.id === request?.metadata.comment_id);
-  if (!comment) return null;
+  const summary = comments.find((c) => c.id === request?.metadata.comment_id);
+  const onCopy = comments
+    .filter((c) => c.version_id === version.id && c.quote !== null && users.get(c.author_id)?.role === "reviewer")
+    .sort((a, b) => a.start_offset! - b.start_offset!);
+  if (!summary && onCopy.length === 0) return null;
   return (
-    <section className="rounded-xl border border-orange-200 bg-orange-50/60 p-4" aria-label="Reviewer feedback">
-      <p className="text-xs font-medium text-orange-900">
-        {users.get(comment.author_id)?.name ?? "The reviewer"} asked for changes · {formatTimestamp(comment.created_at)}
-      </p>
-      <p className="mt-1 text-sm whitespace-pre-wrap">{comment.body}</p>
+    <section className="space-y-3" aria-label="Reviewer feedback">
+      {summary ? (
+        <div className="border-l-2 border-foreground/20 pl-4">
+          <p className="text-xs text-muted-foreground">
+            {users.get(summary.author_id)?.name ?? "The reviewer"} asked for changes · {formatTimestamp(summary.created_at)}
+          </p>
+          <p className="mt-1 text-sm whitespace-pre-wrap">{summary.body}</p>
+        </div>
+      ) : null}
+      {onCopy.length ? (
+        <div>
+          <h2 className="text-sm font-medium">
+            Comments on the copy <span className="ml-1 font-normal tabular-nums text-muted-foreground">{onCopy.length}</span>
+          </h2>
+          <ul className="mt-2 divide-y border-y">
+            {onCopy.map((c) => (
+              <li key={c.id} className="grid gap-1 py-2.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-4">
+                <p className="line-clamp-3 border-l-2 border-yellow-400 pl-2 text-sm text-muted-foreground">{c.quote}</p>
+                <p className="text-sm whitespace-pre-wrap">
+                  {c.body} <span className="text-xs text-muted-foreground">({users.get(c.author_id)?.name ?? "Reviewer"})</span>
+                </p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </section>
   );
 }
 
 export default function ResubmitPage(props: PageProps<"/assets/[id]/resubmit">) {
   return (
-    <Suspense fallback={<FormSkeleton />}>
-      <Resubmit params={props.params} />
-    </Suspense>
+    <PageShell>
+      <Suspense fallback={<FormSkeleton />}>
+        <Resubmit params={props.params} />
+      </Suspense>
+    </PageShell>
   );
 }

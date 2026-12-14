@@ -27,9 +27,9 @@ export function ResubmitCheck({
 }) {
   if (flags === null) {
     return (
-      <aside className="h-fit rounded-xl border bg-card p-5 lg:sticky lg:top-6">
+      <aside className="h-fit border-t pt-6 lg:sticky lg:top-6 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8">
         <h2 className="text-sm font-semibold">Before you resubmit</h2>
-        <p className="mt-3 rounded-lg bg-muted/60 px-3 py-6 text-center text-sm text-muted-foreground">Paste your copy to check it.</p>
+        <p className="mt-3 text-sm text-muted-foreground">Paste your copy to check it.</p>
       </aside>
     );
   }
@@ -42,7 +42,7 @@ export function ResubmitCheck({
   ].filter(Boolean);
 
   return (
-    <aside className="h-fit space-y-5 rounded-xl border bg-card p-5 lg:sticky lg:top-6" aria-live="polite">
+    <aside className="h-fit space-y-5 border-t pt-6 lg:sticky lg:top-6 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8" aria-live="polite">
       <div>
         <h2 className="text-sm font-semibold">Before you resubmit</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">
@@ -54,7 +54,7 @@ export function ResubmitCheck({
         {requests.length ? (
           <section className="space-y-2">
             <h3 className="text-sm font-medium">Reviewer&apos;s requests</h3>
-            <ul className="space-y-2">
+            <ul className="divide-y border-y">
               {requests.map((r) => (
                 <RequestRow key={r.prior.id} item={r} />
               ))}
@@ -65,7 +65,7 @@ export function ResubmitCheck({
         <section className="space-y-2">
           <h3 className="text-sm font-medium">Other issues</h3>
           {issues.length ? (
-            <ul className="space-y-2">
+            <ul className="divide-y border-y">
               {issues.map((i) => (
                 <LiveFlagItem key={`${i.flag.rule_id}:${i.flag.start_offset}`} flag={i.flag} tag={i.isNew ? "New" : undefined} />
               ))}
@@ -78,7 +78,7 @@ export function ResubmitCheck({
         {reviewed.length ? (
           <section className="space-y-2">
             <h3 className="text-sm font-medium">Already cleared by the reviewer</h3>
-            <ul className="space-y-2">
+            <ul className="divide-y border-y">
               {reviewed.map((r) => (
                 <LiveFlagItem
                   key={`${r.flag.rule_id}:${r.flag.start_offset}`}
@@ -106,8 +106,8 @@ function RequestRow({ item }: { item: RequestItem }) {
   const display = flagDisplay(prior.rule_id);
   const Icon = fixed ? CircleCheckIcon : checkable ? CircleAlertIcon : CircleDashedIcon;
   return (
-    <li className={cn("flex gap-2.5 rounded-lg border p-3", fixed ? "border-emerald-200 bg-emerald-50/60" : "border-orange-200")}>
-      <Icon className={cn("mt-0.5 size-4 shrink-0", fixed ? "text-emerald-600" : checkable ? "text-orange-600" : "text-muted-foreground")} aria-hidden />
+    <li className="flex gap-2.5 py-3">
+      <Icon className={cn("mt-0.5 size-4 shrink-0", fixed ? "text-foreground" : checkable ? "text-amber-600" : "text-muted-foreground")} aria-hidden />
       <div className="min-w-0 space-y-1">
         <div className="flex flex-wrap items-center gap-1.5">
           <SeverityBadge severity={prior.severity} />
@@ -116,10 +116,10 @@ function RequestRow({ item }: { item: RequestItem }) {
         </div>
         <p className="text-xs">
           {fixed ? (
-            <span className="font-medium text-emerald-700">Fixed</span>
+            <span className="font-medium">Fixed</span>
           ) : checkable ? (
             <>
-              <span className="font-medium text-orange-700">{prior.matched_text === null ? "Still missing." : "Still in the copy."}</span>{" "}
+              <span className="font-medium text-amber-700">{prior.matched_text === null ? "Still missing." : "Still in the copy."}</span>{" "}
               {prior.suggested_fix}
             </>
           ) : (

@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { EmptyState, PageHeader } from "@/components/page-header";
+import { EmptyState, PageHeader, PageShell } from "@/components/page-header";
 import { Skeleton } from "@/components/skeletons";
 import { flagDisplay } from "@/lib/flag-display";
 import { computeMetrics, formatDuration } from "@/lib/metrics";
@@ -10,14 +10,14 @@ import { companyToday } from "@/lib/today";
 function Tile({ label, value, note, href }: { label: string; value: string; note?: string; href?: string }) {
   const body = (
     <>
-      <div className="text-sm text-muted-foreground">{label}</div>
+      <div className="text-sm text-muted-foreground group-hover:text-foreground group-hover:underline group-hover:underline-offset-4">{label}</div>
       <div className="mt-1 text-3xl font-semibold tracking-tight">{value}</div>
       {note ? <div className="mt-1 text-xs text-muted-foreground">{note}</div> : null}
     </>
   );
-  const className = "block rounded-xl border bg-card p-4";
+  const className = "block py-4 sm:px-6 sm:first:pl-0";
   return href ? (
-    <Link href={href} className={`${className} transition-colors hover:bg-muted/50`}>
+    <Link href={href} className={`${className} group`}>
       {body}
     </Link>
   ) : (
@@ -29,7 +29,7 @@ function Tile({ label, value, note, href }: { label: string; value: string; note
 function TopRulesChart({ rows, totalAssets }: { rows: { ruleId: string; assets: number }[]; totalAssets: number }) {
   const max = Math.max(...rows.map((r) => r.assets), 1);
   return (
-    <div className="rounded-xl border bg-card p-4">
+    <div className="border-t pt-6">
       <h2 className="font-medium">Rules that fire most</h2>
       <p className="text-sm text-muted-foreground">Assets flagged, out of {totalAssets}</p>
       <ul className="mt-4 space-y-3">
@@ -62,7 +62,7 @@ async function DashboardContent() {
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid divide-y border-y sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
         <Tile
           label="Waiting on compliance"
           value={String(m.waitingOnCompliance)}
@@ -89,23 +89,23 @@ async function DashboardContent() {
 function DashboardSkeleton() {
   return (
     <div role="status" aria-label="Loading the dashboard" className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} className="h-28 rounded-xl" />
+          <Skeleton key={i} className="h-20" />
         ))}
       </div>
-      <Skeleton className="h-64 rounded-xl" />
+      <Skeleton className="h-64" />
     </div>
   );
 }
 
 export default function DashboardPage() {
   return (
-    <>
+    <PageShell>
       <PageHeader title="Dashboard" />
       <Suspense fallback={<DashboardSkeleton />}>
         <DashboardContent />
       </Suspense>
-    </>
+    </PageShell>
   );
 }

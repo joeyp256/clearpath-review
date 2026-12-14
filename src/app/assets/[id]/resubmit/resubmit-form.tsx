@@ -35,9 +35,9 @@ export function ResubmitForm({
   const unchanged = body === initialBody;
 
   return (
-    <form action={formAction} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+    <form action={formAction} className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
       <input type="hidden" name="assetId" value={assetId} />
-      <div className="space-y-5 rounded-xl border bg-card p-5">
+      <div className="space-y-5">
         <div className="space-y-1.5">
           <Label htmlFor="body">Copy for v{nextVersion}</Label>
           <Textarea

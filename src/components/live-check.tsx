@@ -24,12 +24,12 @@ export function useLiveRules(body: string, product: ProductType | "", channel: C
 
 export function LiveCheck({ flags, stale, emptyText }: { flags: RuleFlag[] | null; stale: boolean; emptyText: string }) {
   return (
-    <aside className="h-fit space-y-4 rounded-xl border bg-card p-5 lg:sticky lg:top-6" aria-live="polite">
+    <aside className="h-fit space-y-4 border-t pt-6 lg:sticky lg:top-6 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8" aria-live="polite">
       <div>
         <h2 className="text-sm font-semibold">Compliance pre-check</h2>
       </div>
       {flags === null ? (
-        <p className="rounded-lg bg-muted/60 px-3 py-6 text-center text-sm text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           {emptyText}
         </p>
       ) : (
@@ -69,7 +69,7 @@ function LiveGroup({ title, flags }: { title: string; flags: RuleFlag[] }) {
   return (
     <section className="space-y-2">
       <h3 className="text-sm font-medium">{title}</h3>
-      <ul className="space-y-2">
+      <ul className="divide-y border-y">
         {groupFlags(flags.map((f) => ({ ...f, status: "open" }))).map((group) => (
           <LiveFlagItem key={group[0].rule_id} flag={group[0]} quotes={groupQuotes(group)} />
         ))}
@@ -96,7 +96,7 @@ export function LiveFlagItem({
   const shown = quotes ?? (flag.matched_text ? [flag.matched_text] : []);
   const display = flagDisplay(flag.rule_id);
   return (
-    <li className={cn("space-y-1.5 rounded-lg border p-3", muted && "bg-muted/40 text-muted-foreground")}>
+    <li className={cn("space-y-1.5 py-3", muted && "text-muted-foreground")}>
       <div className="flex flex-wrap items-center gap-1.5">
         {muted ? null : <SeverityBadge severity={flag.severity} />}
         <span className="text-sm font-medium">{display.title}</span>

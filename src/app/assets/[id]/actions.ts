@@ -100,15 +100,34 @@ export async function requestChanges(input: z.input<typeof RequestChangesInput>)
   return run(assetId, "request_changes", { p_actor: viewer.id, p_asset: assetId, p_version: versionId, p_comment: comment });
 }
 
-const CommentInput = DecisionInput.extend({ body: Text("Write a comment first.") });
+const CommentInput = DecisionInput.extend({
+  body: Text("Write a comment first."),
+  /** Offsets into the version's body when the comment is on a passage. */
+  anchor: z.object({ start: z.number().int().min(0), end: z.number().int().min(1) }).optional(),
+});
 
-/** Marketers and reviewers can both comment. */
+const MAX_QUOTE = 1000;
+
+/** Marketers and reviewers can both comment, on the whole asset or on a passage. */
 export async function addComment(input: z.input<typeof CommentInput>): Promise<ActionResult> {
   const parsed = CommentInput.safeParse(input);
   if (!parsed.success) return invalid(parsed);
   const viewer = await getViewer();
-  const { assetId, versionId, body } = parsed.data;
-  return run(assetId, "add_comment", { p_actor: viewer.id, p_asset: assetId, p_version: versionId, p_body: body });
+  const { assetId, versionId, body, anchor } = parsed.data;
+  const args: Record<string, unknown> = { p_actor: viewer.id, p_asset: assetId, p_version: versionId, p_body: body };
+  if (anchor) {
+    // The quote comes from the stored copy, never from the browser.
+    const { data: version, error } = await db().from("asset_versions").select("body").eq("id", versionId).eq("asset_id", assetId).maybeSingle();
+    if (error) return { error: userMessage(error) };
+    if (!version) return { error: "That version no longer exists. Reload the page." };
+    const quote = version.body.slice(anchor.start, anchor.end);
+    if (anchor.end > version.body.length || anchor.end <= anchor.start || !quote.trim()) {
+      return { error: "That selection doesn't match the copy. Select the text again." };
+    }
+    if (quote.length > MAX_QUOTE) return { error: "Select a shorter passage (up to 1,000 characters)." };
+    Object.assign(args, { p_quote: quote, p_start: anchor.start, p_end: anchor.end });
+  }
+  return run(assetId, "add_comment", args);
 }
 
 /**
