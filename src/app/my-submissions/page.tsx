@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { TableSkeleton } from "@/components/skeletons";
 import Link from "next/link";
 import { PlusIcon } from "lucide-react";
 import { DueBadge, StatusBadge, VerdictBadge } from "@/components/badges";
@@ -43,20 +44,25 @@ async function Submissions() {
           <TableRow>
             <TableHead className="pl-4">Asset</TableHead>
             <TableHead>Status</TableHead>
-            <TableHead>Pre-screen</TableHead>
-            <TableHead>Launch</TableHead>
-            <TableHead className="pr-4">Last submitted</TableHead>
+            <TableHead className="hidden md:table-cell">Pre-screen</TableHead>
+            <TableHead className="hidden md:table-cell">Launch</TableHead>
+            <TableHead className="hidden pr-4 md:table-cell">Last submitted</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {items.map((item) => (
             <TableRow key={item.id} className="relative">
-              <TableCell className="max-w-80 pl-4">
+              <TableCell className="whitespace-normal pl-4 md:max-w-80">
                 <Link href={`/assets/${item.id}`} className="font-medium after:absolute after:inset-0 hover:underline">
                   {item.title}
                 </Link>
                 <div className="text-xs text-muted-foreground">
                   v{item.latest_version_number} · {PRODUCT_LABEL[item.product_type]} · {CHANNEL_LABEL[item.channel]}
+                  <span className="md:hidden"> · launches {formatDate(item.launch_date)}</span>
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 md:hidden">
+                  <VerdictBadge verdict={item.verdict} />
+                  <DueBadge launchDate={item.launch_date} today={today} status={item.status} />
                 </div>
               </TableCell>
               <TableCell>
@@ -70,19 +76,19 @@ async function Submissions() {
                   ) : null}
                 </div>
               </TableCell>
-              <TableCell>
+              <TableCell className="hidden md:table-cell">
                 <div className="flex flex-col items-start gap-0.5">
                   <VerdictBadge verdict={item.verdict} />
                   <span className="text-xs text-muted-foreground">{tallyLabel(item.tally)}</span>
                 </div>
               </TableCell>
-              <TableCell>
+              <TableCell className="hidden md:table-cell">
                 <div className="flex flex-col items-start gap-0.5">
                   <span className="tabular-nums">{formatDate(item.launch_date)}</span>
                   <DueBadge launchDate={item.launch_date} today={today} status={item.status} />
                 </div>
               </TableCell>
-              <TableCell className="pr-4 text-muted-foreground">{formatTimestamp(item.latest_submitted_at)}</TableCell>
+              <TableCell className="hidden pr-4 text-muted-foreground md:table-cell">{formatTimestamp(item.latest_submitted_at)}</TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -101,7 +107,7 @@ export default function MySubmissionsPage() {
           New submission
         </Link>
       </div>
-      <Suspense fallback={<EmptyState>Loading…</EmptyState>}>
+      <Suspense fallback={<TableSkeleton rows={4} label="Loading your submissions" />}>
         <Submissions />
       </Suspense>
     </>

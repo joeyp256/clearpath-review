@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { TableSkeleton } from "@/components/skeletons";
 import Link from "next/link";
 import { cn } from "cn";
 import { DueBadge, StatusBadge, VerdictBadge } from "@/components/badges";
@@ -46,7 +47,7 @@ async function QueueContent({ searchParams }: { searchParams: PageProps<"/queue"
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <nav className="flex gap-1 rounded-lg bg-muted p-1" aria-label="Queue status">
+        <nav className="flex max-w-full gap-1 overflow-x-auto rounded-lg bg-muted p-1" aria-label="Queue status">
           {TABS.map((t) => {
             const count = t.statuses.reduce((n, s) => n + counts[s], 0);
             const active = t.key === tab.key;
@@ -56,7 +57,7 @@ async function QueueContent({ searchParams }: { searchParams: PageProps<"/queue"
                 href={queueHref(t.key, product)}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "rounded-md px-3 py-1 text-sm font-medium transition-colors",
+                  "whitespace-nowrap rounded-md px-3 py-1 text-sm font-medium transition-colors",
                   active ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground",
                 )}
               >
@@ -91,11 +92,11 @@ async function QueueContent({ searchParams }: { searchParams: PageProps<"/queue"
             <TableHeader>
               <TableRow>
                 <TableHead className="pl-4">Asset</TableHead>
-                <TableHead>Product · channel</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Pre-screen</TableHead>
-                <TableHead>Launch</TableHead>
-                <TableHead className="pr-4">Assignee</TableHead>
+                <TableHead className="hidden md:table-cell">Product · channel</TableHead>
+                <TableHead className="hidden md:table-cell">Status</TableHead>
+                <TableHead className="hidden md:table-cell">Pre-screen</TableHead>
+                <TableHead className="hidden md:table-cell">Launch</TableHead>
+                <TableHead className="hidden pr-4 md:table-cell">Assignee</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -113,38 +114,47 @@ async function QueueContent({ searchParams }: { searchParams: PageProps<"/queue"
 function QueueRowView({ item, today }: { item: QueueItem; today: string }) {
   return (
     <TableRow className="relative">
-      <TableCell className="max-w-72 pl-4">
+      <TableCell className="whitespace-normal pl-4 md:max-w-72">
         {/* The title link stretches over the whole row. */}
         <Link href={`/assets/${item.id}`} className="font-medium after:absolute after:inset-0 hover:underline">
           {item.title}
         </Link>
         <div className="text-xs text-muted-foreground">
           v{item.latest_version_number} · {item.created_by_name}
+          <span className="md:hidden">
+            {" "}· {PRODUCT_LABEL[item.product_type]} · {CHANNEL_LABEL[item.channel]} · launches {formatDate(item.launch_date)}
+          </span>
+        </div>
+        {/* On narrow screens the other columns are hidden, so the key facts sit under the title. */}
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 md:hidden">
+          <StatusBadge status={item.status} />
+          <VerdictBadge verdict={item.verdict} />
+          <DueBadge launchDate={item.launch_date} today={today} status={item.status} />
         </div>
       </TableCell>
-      <TableCell>
+      <TableCell className="hidden md:table-cell">
         <div>{PRODUCT_LABEL[item.product_type]}</div>
         <div className="max-w-48 truncate text-xs text-muted-foreground">
           {CHANNEL_LABEL[item.channel]}
           {item.partner_name ? ` · ${item.partner_name}` : ""}
         </div>
       </TableCell>
-      <TableCell>
+      <TableCell className="hidden md:table-cell">
         <StatusBadge status={item.status} />
       </TableCell>
-      <TableCell>
+      <TableCell className="hidden md:table-cell">
         <div className="flex flex-col items-start gap-0.5">
           <VerdictBadge verdict={item.verdict} />
           <span className="text-xs text-muted-foreground">{tallyLabel(item.tally)}</span>
         </div>
       </TableCell>
-      <TableCell>
+      <TableCell className="hidden md:table-cell">
         <div className="flex flex-col items-start gap-0.5">
           <span className="tabular-nums">{formatDate(item.launch_date)}</span>
           <DueBadge launchDate={item.launch_date} today={today} status={item.status} />
         </div>
       </TableCell>
-      <TableCell className="pr-4">{item.assignee_name ?? <span className="text-muted-foreground">Unassigned</span>}</TableCell>
+      <TableCell className="hidden pr-4 md:table-cell">{item.assignee_name ?? <span className="text-muted-foreground">Unassigned</span>}</TableCell>
     </TableRow>
   );
 }
@@ -153,7 +163,7 @@ export default function QueuePage({ searchParams }: PageProps<"/queue">) {
   return (
     <>
       <PageHeader title="Review queue" description="Every asset is pre-screened before it lands here. Open blockers first, then soonest launch." />
-      <Suspense fallback={<EmptyState>Loading the queue…</EmptyState>}>
+      <Suspense fallback={<TableSkeleton label="Loading the queue" />}>
         <QueueContent searchParams={searchParams} />
       </Suspense>
     </>

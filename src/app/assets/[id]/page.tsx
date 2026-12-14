@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { WorkspaceSkeleton } from "@/components/skeletons";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeftIcon, CheckCircle2Icon } from "lucide-react";
@@ -326,7 +327,7 @@ function Comments({ detail }: { detail: AssetDetail }) {
 
 export default function AssetPage(props: PageProps<"/assets/[id]">) {
   return (
-    <Suspense fallback={<EmptyState>Loading the asset…</EmptyState>}>
+    <Suspense fallback={<WorkspaceSkeleton />}>
       <AssetWorkspace {...props} />
     </Suspense>
   );

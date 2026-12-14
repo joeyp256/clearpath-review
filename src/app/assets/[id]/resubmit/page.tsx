@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { FormSkeleton } from "@/components/skeletons";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeftIcon } from "lucide-react";
@@ -44,7 +45,7 @@ async function Resubmit({ params }: { params: Promise<{ id: string }> }) {
         {back}
         <h1 className="text-2xl font-semibold tracking-tight">Revise &amp; resubmit</h1>
         <p className="text-sm text-muted-foreground">
-          Edit v{version.version_number} below. The checklist on the right updates as you type, and the reviewer sees exactly what you changed.
+          Edit v{version.version_number} below. The checklist updates as you type, and the reviewer sees exactly what you changed.
         </p>
       </div>
       <Feedback detail={detail} />
@@ -88,7 +89,7 @@ function Feedback({ detail }: { detail: AssetDetail }) {
 
 export default function ResubmitPage(props: PageProps<"/assets/[id]/resubmit">) {
   return (
-    <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}>
+    <Suspense fallback={<FormSkeleton />}>
       <Resubmit params={props.params} />
     </Suspense>
   );

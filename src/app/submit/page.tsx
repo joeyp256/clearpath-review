@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { FormSkeleton } from "@/components/skeletons";
 import Link from "next/link";
 import { EmptyState, PageHeader } from "@/components/page-header";
 import { companyToday } from "@/lib/today";
@@ -25,7 +26,7 @@ export default function SubmitPage() {
   return (
     <>
       <PageHeader title="New submission" description="Your copy is checked against the compliance rules as you type, so you can fix issues before review." />
-      <Suspense fallback={<EmptyState>Loading…</EmptyState>}>
+      <Suspense fallback={<FormSkeleton />}>
         <SubmitContent />
       </Suspense>
     </>
