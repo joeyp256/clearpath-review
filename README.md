@@ -1,6 +1,6 @@
 # ClearPath Review
 
-A compliance review workspace for ClearPath Financial (fictional). Every marketing asset is pre-screened by deterministic rules and an LLM before a human sees it, so reviewers spend their time on judgment calls instead of hunting for missing disclosures.
+Hello PromptArmor friend. Here is a compliance review workspace for ClearPath Financial (fictional). Every marketing asset is pre-screened by deterministic rules and an LLM before a human sees it, so reviewers spend their time on judgment calls instead of hunting for missing disclosures.
 
 **Live:** https://clearpath-review-black.vercel.app
 
