@@ -9,12 +9,15 @@ import { FlagCard } from "@/components/flag-card";
 import { HighlightedCopy, type CopySpan } from "@/components/highlighted-copy";
 import { EmptyState } from "@/components/page-header";
 import { RiskSummary } from "@/components/risk-summary";
+import { VersionDiff } from "@/components/version-diff";
+import { buttonVariants } from "@/components/ui/button";
 import { formatDate, formatTimestamp } from "@/lib/dates";
 import { companyToday } from "@/lib/today";
 import { CHANNEL_LABEL, PRODUCT_LABEL } from "@/lib/domain";
 import { getAssetDetail, type AssetDetail, type AuditEvent, type Flag } from "@/lib/queries";
 import { ROLE_HOME } from "@/lib/roles";
 import { getViewer } from "@/lib/viewer";
+import { diffStats, wordDiff } from "@/lib/word-diff";
 import { CommentForm, DecisionPanel, FlagActions } from "./review-controls";
 
 async function AssetWorkspace({ params, searchParams }: PageProps<"/assets/[id]">) {
@@ -29,6 +32,18 @@ async function AssetWorkspace({ params, searchParams }: PageProps<"/assets/[id]"
   const awaitingReview = asset.status === "submitted" || asset.status === "in_review";
   // Decisions apply only to the latest version of an asset still under review.
   const canDecide = role === "reviewer" && isLatest && awaitingReview;
+  const canResubmit = role === "marketer" && asset.created_by === viewer.id && asset.status === "changes_requested";
+  const previous = detail.versions.find((v) => v.version_number === version.version_number - 1);
+  const showDiff = query.view === "changes" && previous !== undefined;
+  const diff = previous ? wordDiff(previous.body, version.body) : null;
+  const stats = diff ? diffStats(diff) : null;
+  const versionHref = (view?: string) => {
+    const params = new URLSearchParams();
+    if (!isLatest) params.set("v", String(version.version_number));
+    if (view) params.set("view", view);
+    const qs = params.toString();
+    return `/assets/${asset.id}${qs ? `?${qs}` : ""}`;
+  };
   const located = flags.filter((f) => f.start_offset !== null && f.end_offset !== null);
   const missing = flags.filter((f) => f.start_offset === null || f.end_offset === null);
   const spans: CopySpan[] = located.map((f) => ({
@@ -59,6 +74,12 @@ async function AssetWorkspace({ params, searchParams }: PageProps<"/assets/[id]"
           Submitted. Compliance sees the same pre-screen results below.
         </p>
       ) : null}
+      {query.resubmitted === "1" ? (
+        <p className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+          <CheckCircle2Icon className="size-4 shrink-0" aria-hidden />
+          Resubmitted as v{asset.latest_version_number}. The pre-screen ran again and the asset is back in review.
+        </p>
+      ) : null}
 
       <VersionBar detail={detail} isLatest={isLatest} />
       <RiskSummary flags={flags} />
@@ -73,17 +94,42 @@ async function AssetWorkspace({ params, searchParams }: PageProps<"/assets/[id]"
           acceptedBlockers={flags.filter((f) => f.severity === "blocker" && f.status === "accepted").length}
         />
       ) : (
-        <StatusNote detail={detail} />
+        <StatusNote detail={detail} canResubmit={canResubmit} />
       )}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
         <section className="h-fit rounded-xl border bg-card lg:sticky lg:top-6">
-          <header className="flex items-center justify-between border-b px-4 py-2.5">
-            <h2 className="text-sm font-semibold">Copy · v{version.version_number}</h2>
-            {located.length ? <span className="text-xs text-muted-foreground">Click a highlight to see its flag</span> : null}
+          <header className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5">
+            {previous ? (
+              <nav className="flex gap-1 rounded-lg bg-muted p-0.5 text-sm" aria-label="Copy view">
+                <Link
+                  href={versionHref()}
+                  aria-current={!showDiff ? "page" : undefined}
+                  className={cn("rounded-md px-2.5 py-0.5 font-medium", !showDiff ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground")}
+                >
+                  Copy · v{version.version_number}
+                </Link>
+                <Link
+                  href={versionHref("changes")}
+                  aria-current={showDiff ? "page" : undefined}
+                  className={cn("rounded-md px-2.5 py-0.5 font-medium", showDiff ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground")}
+                >
+                  Changes since v{previous.version_number}
+                </Link>
+              </nav>
+            ) : (
+              <h2 className="text-sm font-semibold">Copy · v{version.version_number}</h2>
+            )}
+            {showDiff && stats ? (
+              <span className="text-xs text-muted-foreground tabular-nums">
+                <span className="text-emerald-700">+{stats.added}</span> / <span className="text-red-700">−{stats.removed}</span> words
+              </span>
+            ) : located.length ? (
+              <span className="text-xs text-muted-foreground">Click a highlight to see its flag</span>
+            ) : null}
           </header>
           <div className="max-h-[70vh] overflow-y-auto p-4">
-            <HighlightedCopy body={version.body} spans={spans} />
+            {showDiff && diff ? <VersionDiff parts={diff} /> : <HighlightedCopy body={version.body} spans={spans} />}
           </div>
         </section>
 
@@ -119,7 +165,7 @@ function lastEvent(audit: AuditEvent[], action: string): AuditEvent | undefined 
 }
 
 /** Where the asset stands when there is no decision to make here. */
-function StatusNote({ detail }: { detail: AssetDetail }) {
+function StatusNote({ detail, canResubmit }: { detail: AssetDetail; canResubmit: boolean }) {
   const { asset, audit, users } = detail;
   const actor = (e?: AuditEvent) => (e?.actor_id ? users.get(e.actor_id)?.name : undefined) ?? "a reviewer";
   let text: string | null = null;
@@ -131,8 +177,21 @@ function StatusNote({ detail }: { detail: AssetDetail }) {
     tone = "border-emerald-200 bg-emerald-50 text-emerald-900";
   } else if (asset.status === "changes_requested") {
     const e = lastEvent(audit, "changes_requested");
-    text = `${actor(e)} requested changes${e ? ` · ${formatTimestamp(e.created_at)}` : ""}. Waiting for ${asset.created_by_name} to resubmit.`;
+    const when = e ? ` · ${formatTimestamp(e.created_at)}` : "";
     tone = "border-orange-200 bg-orange-50 text-orange-900";
+    if (canResubmit) {
+      return (
+        <div className={cn("flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm", tone)}>
+          <span>
+            {actor(e)} requested changes{when}. See the comments and accepted flags below.
+          </span>
+          <Link href={`/assets/${asset.id}/resubmit`} className={buttonVariants({ size: "sm" })}>
+            Revise &amp; resubmit
+          </Link>
+        </div>
+      );
+    }
+    text = `${actor(e)} requested changes${when}. Waiting for ${asset.created_by_name} to resubmit.`;
   } else {
     text = asset.assignee_name ? `In review with ${asset.assignee_name}.` : "Waiting for a reviewer to pick it up.";
   }

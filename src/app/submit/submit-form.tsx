@@ -1,16 +1,13 @@
 "use client";
 
-import { useActionState, useDeferredValue, useMemo, useState } from "react";
+import { useActionState, useState } from "react";
 import { cn } from "cn";
-import { RegulationChip, SeverityBadge, VerdictBadge } from "@/components/badges";
+import { LiveCheck, useLiveRules } from "@/components/live-check";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { CHANNELS, CHANNEL_LABEL, MAX_BODY, PRODUCT_LABEL, PRODUCT_TYPES, type Channel, type ProductType } from "@/lib/domain";
-import { flagDisplay } from "@/lib/flag-display";
-import { runRules, type RuleFlag } from "@/lib/rules";
-import { tallyFlags, tallyLabel, verdictOf } from "@/lib/verdict";
 import { submitAsset, type SubmissionField, type SubmitState } from "./actions";
 
 const selectClass =
@@ -30,11 +27,7 @@ export function SubmitForm({ today }: { today: string }) {
   const [launchDate, setLaunchDate] = useState("");
   const [body, setBody] = useState("");
 
-  const deferredBody = useDeferredValue(body);
-  const flags = useMemo(
-    () => (product && channel && deferredBody.trim() ? runRules({ text: deferredBody, productType: product, channel }) : null),
-    [deferredBody, product, channel],
-  );
+  const { flags, stale } = useLiveRules(body, product, channel);
 
   const showPartner = channel !== "" && PARTNER_CHANNELS.includes(channel);
   const errors = state.fieldErrors ?? {};
@@ -119,7 +112,11 @@ export function SubmitForm({ today }: { today: string }) {
         </div>
       </div>
 
-      <LiveCheck flags={flags} needsChoices={!product || !channel} stale={deferredBody !== body} />
+      <LiveCheck
+        flags={flags}
+        stale={stale}
+        emptyText={!product || !channel ? "Choose a product and channel, then paste your copy." : "Paste your copy to check it."}
+      />
     </form>
   );
 }
@@ -135,73 +132,5 @@ function Field({ label, name, error, children }: { label: string; name: Submissi
         </p>
       ) : null}
     </div>
-  );
-}
-
-function LiveCheck({ flags, needsChoices, stale }: { flags: RuleFlag[] | null; needsChoices: boolean; stale: boolean }) {
-  return (
-    <aside className="h-fit space-y-4 rounded-xl border bg-card p-5 lg:sticky lg:top-6" aria-live="polite">
-      <div>
-        <h2 className="text-sm font-semibold">Compliance pre-check</h2>
-        <p className="mt-0.5 text-xs text-muted-foreground">Runs the same rules compliance uses, as you type. Nothing is saved until you submit.</p>
-      </div>
-      {flags === null ? (
-        <p className="rounded-lg bg-muted/60 px-3 py-6 text-center text-sm text-muted-foreground">
-          {needsChoices ? "Choose a product and channel, then paste your copy." : "Paste your copy to check it."}
-        </p>
-      ) : (
-        <LiveResults flags={flags} stale={stale} />
-      )}
-    </aside>
-  );
-}
-
-function LiveResults({ flags, stale }: { flags: RuleFlag[]; stale: boolean }) {
-  const tally = tallyFlags(flags.map((f) => ({ severity: f.severity, status: "open" as const })));
-  const verdict = verdictOf(tally);
-  const located = flags.filter((f) => f.start_offset !== null);
-  const missing = flags.filter((f) => f.start_offset === null);
-
-  return (
-    <div className={cn("space-y-4 transition-opacity", stale && "opacity-60")}>
-      <div className="flex items-center gap-2">
-        <VerdictBadge verdict={verdict} />
-        <span className="text-sm text-muted-foreground">{tallyLabel(tally)}</span>
-      </div>
-      <p className="text-sm">
-        {flags.length === 0
-          ? "No issues found. Compliance will still review it."
-          : `${flags.length} ${flags.length === 1 ? "issue" : "issues"} found. Fix them now or submit anyway.`}
-      </p>
-      {located.length ? <LiveGroup title="In your copy" flags={located} /> : null}
-      {missing.length ? <LiveGroup title="Missing disclosures" flags={missing} /> : null}
-    </div>
-  );
-}
-
-function LiveGroup({ title, flags }: { title: string; flags: RuleFlag[] }) {
-  return (
-    <section className="space-y-2">
-      <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{title}</h3>
-      <ul className="space-y-2">
-        {flags.map((f) => {
-          const display = flagDisplay(f.rule_id);
-          return (
-            <li key={`${f.rule_id}:${f.start_offset}`} className="space-y-1.5 rounded-lg border p-3">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <SeverityBadge severity={f.severity} />
-                <span className="text-sm font-medium">{display.title}</span>
-                <RegulationChip label={display.regulation} />
-              </div>
-              {f.matched_text ? <q className="block truncate text-xs text-muted-foreground">{f.matched_text}</q> : null}
-              <p className="text-xs">
-                <span className="font-medium">Fix: </span>
-                {f.suggested_fix}
-              </p>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
   );
 }

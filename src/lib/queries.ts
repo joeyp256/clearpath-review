@@ -135,7 +135,9 @@ export async function getSubmissionsBy(userId: string): Promise<QueueItem[]> {
     .eq("created_by", userId)
     .order("latest_submitted_at", { ascending: false });
   if (error) fail("your submissions", error);
-  return withVerdicts(data as QueueRow[]);
+  const items = await withVerdicts(data as QueueRow[]);
+  // Items waiting on the marketer come first; the rest stay newest first.
+  return items.sort((x, y) => Number(y.status === "changes_requested") - Number(x.status === "changes_requested"));
 }
 
 export type AssetDetail = {

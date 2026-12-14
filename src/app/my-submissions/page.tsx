@@ -60,7 +60,15 @@ async function Submissions() {
                 </div>
               </TableCell>
               <TableCell>
-                <StatusBadge status={item.status} />
+                <div className="flex flex-col items-start gap-1.5">
+                  <StatusBadge status={item.status} />
+                  {item.status === "changes_requested" ? (
+                    // Sits above the row's stretched link.
+                    <Link href={`/assets/${item.id}/resubmit`} className={buttonVariants({ size: "xs", className: "relative z-10" })}>
+                      Revise &amp; resubmit
+                    </Link>
+                  ) : null}
+                </div>
               </TableCell>
               <TableCell>
                 <div className="flex flex-col items-start gap-0.5">

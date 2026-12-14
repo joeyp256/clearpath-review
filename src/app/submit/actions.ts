@@ -6,7 +6,8 @@ import { z } from "zod";
 import { COMPANY_TIME_ZONE, todayIn } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { userMessage } from "@/lib/db-errors";
-import { CHANNELS, MAX_BODY, PRODUCT_TYPES } from "@/lib/domain";
+import { CopyBody } from "@/lib/copy-schema";
+import { CHANNELS, PRODUCT_TYPES } from "@/lib/domain";
 import { RULES_VERSION, runRules } from "@/lib/rules";
 import { getViewer } from "@/lib/viewer";
 
@@ -17,16 +18,7 @@ const SubmissionSchema = z
     channel: z.enum(CHANNELS, "Choose a channel."),
     partner_name: z.string().trim().max(200, "Keep the partner name under 200 characters."),
     launch_date: z.iso.date("Choose a launch date."),
-    // Browsers submit textarea line breaks as CRLF; store LF so offsets match what the marketer saw.
-    body: z
-      .string()
-      .transform((s) => s.replace(/\r\n?/g, "\n"))
-      .pipe(
-        z
-          .string()
-          .refine((s) => s.trim().length > 0, "Paste the copy to review.")
-          .refine((s) => s.length <= MAX_BODY, `Copy is limited to ${MAX_BODY.toLocaleString()} characters.`),
-      ),
+    body: CopyBody,
   })
   .superRefine((v, ctx) => {
     if (v.channel === "affiliate" && !v.partner_name) {
