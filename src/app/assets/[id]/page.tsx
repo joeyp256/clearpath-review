@@ -1,18 +1,214 @@
 import { Suspense } from "react";
-import { EmptyState, PageHeader } from "@/components/page-header";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ArrowLeftIcon, CheckCircle2Icon } from "lucide-react";
+import { cn } from "cn";
+import { AuditTimeline } from "@/components/audit-timeline";
+import { DueBadge, StatusBadge } from "@/components/badges";
+import { FlagCard } from "@/components/flag-card";
+import { HighlightedCopy, type CopySpan } from "@/components/highlighted-copy";
+import { EmptyState } from "@/components/page-header";
+import { RiskSummary } from "@/components/risk-summary";
+import { formatDate, formatTimestamp } from "@/lib/dates";
+import { companyToday } from "@/lib/today";
+import { CHANNEL_LABEL, PRODUCT_LABEL } from "@/lib/domain";
+import { getAssetDetail, type AssetDetail, type Flag } from "@/lib/queries";
+import { ROLE_HOME } from "@/lib/roles";
+import { getViewerRole } from "@/lib/viewer";
 
-async function AssetWorkspace({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  return <EmptyState>Asset {id} not found.</EmptyState>;
+async function AssetWorkspace({ params, searchParams }: PageProps<"/assets/[id]">) {
+  const [{ id }, query, role] = await Promise.all([params, searchParams, getViewerRole()]);
+  const versionNumber = typeof query.v === "string" ? Number.parseInt(query.v, 10) : undefined;
+  const [detail, today] = await Promise.all([getAssetDetail(id, versionNumber), companyToday()]);
+  if (!detail) notFound();
+
+  const { asset, version, flags, users } = detail;
+  const isLatest = version.id === asset.latest_version_id;
+  const located = flags.filter((f) => f.start_offset !== null && f.end_offset !== null);
+  const missing = flags.filter((f) => f.start_offset === null || f.end_offset === null);
+  const spans: CopySpan[] = located.map((f) => ({
+    id: f.id,
+    start: f.start_offset!,
+    end: f.end_offset!,
+    severity: f.severity,
+    status: f.status,
+  }));
+
+  return (
+    <div className="space-y-6">
+      <div className="space-y-3">
+        <Link href={ROLE_HOME[role]} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+          <ArrowLeftIcon className="size-3.5" aria-hidden />
+          {role === "reviewer" ? "Review queue" : "My submissions"}
+        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight">{asset.title}</h1>
+          <StatusBadge status={asset.status} />
+        </div>
+        <AssetFacts detail={detail} today={today} />
+      </div>
+
+      {query.submitted === "1" ? (
+        <p className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+          <CheckCircle2Icon className="size-4 shrink-0" aria-hidden />
+          Submitted. Compliance sees the same pre-screen results below.
+        </p>
+      ) : null}
+
+      <VersionBar detail={detail} isLatest={isLatest} />
+      <RiskSummary flags={flags} />
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
+        <section className="h-fit rounded-xl border bg-card lg:sticky lg:top-6">
+          <header className="flex items-center justify-between border-b px-4 py-2.5">
+            <h2 className="text-sm font-semibold">Copy · v{version.version_number}</h2>
+            {located.length ? <span className="text-xs text-muted-foreground">Click a highlight to see its flag</span> : null}
+          </header>
+          <div className="max-h-[70vh] overflow-y-auto p-4">
+            <HighlightedCopy body={version.body} spans={spans} />
+          </div>
+        </section>
+
+        <section className="space-y-5" aria-label="Flags">
+          {flags.length === 0 ? (
+            <EmptyState>The pre-screen found no issues in this version.</EmptyState>
+          ) : (
+            <>
+              <FlagGroup title="In the copy" flags={located} detail={detail} />
+              <FlagGroup title="Missing disclosures" flags={missing} detail={detail} />
+            </>
+          )}
+        </section>
+      </div>
+
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <section className="space-y-3 rounded-xl border bg-card p-4">
+          <h2 className="text-sm font-semibold">Comments</h2>
+          <Comments detail={detail} />
+        </section>
+        <section className="space-y-3 rounded-xl border bg-card p-4">
+          <h2 className="text-sm font-semibold">Activity</h2>
+          <AuditTimeline events={detail.audit} users={users} />
+        </section>
+      </div>
+    </div>
+  );
 }
 
-export default function AssetPage({ params }: PageProps<"/assets/[id]">) {
+function AssetFacts({ detail, today }: { detail: AssetDetail; today: string }) {
+  const { asset } = detail;
+  const facts = [
+    PRODUCT_LABEL[asset.product_type],
+    CHANNEL_LABEL[asset.channel] + (asset.partner_name ? ` · ${asset.partner_name}` : ""),
+    `Submitted by ${asset.created_by_name}`,
+    asset.assignee_name ? `Assigned to ${asset.assignee_name}` : "Unassigned",
+  ];
   return (
-    <>
-      <PageHeader title="Review workspace" />
-      <Suspense fallback={<EmptyState>Loading…</EmptyState>}>
-        <AssetWorkspace params={params} />
-      </Suspense>
-    </>
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+      {facts.map((fact) => (
+        <span key={fact} className="after:ml-2 after:content-['·']">
+          {fact}
+        </span>
+      ))}
+      <span>Launches {formatDate(asset.launch_date)}</span>
+      <DueBadge launchDate={asset.launch_date} today={today} status={asset.status} />
+    </div>
+  );
+}
+
+function VersionBar({ detail, isLatest }: { detail: AssetDetail; isLatest: boolean }) {
+  const { asset, version, versions, users } = detail;
+  const submitter = users.get(version.submitted_by)?.name ?? "Unknown user";
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-muted-foreground">Version</span>
+        <nav className="flex gap-1" aria-label="Versions">
+          {versions.map((v) => {
+            const active = v.id === version.id;
+            const latest = v.id === asset.latest_version_id;
+            return (
+              <Link
+                key={v.id}
+                href={latest ? `/assets/${asset.id}` : `/assets/${asset.id}?v=${v.version_number}`}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "rounded-md border px-2 py-0.5 text-xs font-medium tabular-nums transition-colors",
+                  active ? "border-foreground bg-foreground text-background" : "hover:bg-muted",
+                )}
+              >
+                v{v.version_number}
+                {latest ? " · latest" : ""}
+                {v.id === asset.approved_version_id ? " · approved" : ""}
+              </Link>
+            );
+          })}
+        </nav>
+        <span className="text-muted-foreground">
+          Submitted by {submitter} · {formatTimestamp(version.submitted_at)}
+        </span>
+      </div>
+      {version.change_note ? (
+        <p className="text-sm">
+          <span className="text-muted-foreground">What changed: </span>
+          {version.change_note}
+        </p>
+      ) : null}
+      {!isLatest ? (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
+          You&apos;re viewing v{version.version_number}, an older version. Decisions apply only to the{" "}
+          <Link href={`/assets/${asset.id}`} className="font-medium underline underline-offset-4">
+            latest version (v{asset.latest_version_number})
+          </Link>
+          .
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function FlagGroup({ title, flags, detail }: { title: string; flags: Flag[]; detail: AssetDetail }) {
+  if (flags.length === 0) return null;
+  return (
+    <div className="space-y-2">
+      <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+        {title} <span className="tabular-nums">({flags.length})</span>
+      </h3>
+      {flags.map((flag) => (
+        <FlagCard key={flag.id} flag={flag} users={detail.users} />
+      ))}
+    </div>
+  );
+}
+
+function Comments({ detail }: { detail: AssetDetail }) {
+  const { comments, versions, users } = detail;
+  if (comments.length === 0) return <p className="text-sm text-muted-foreground">No comments yet.</p>;
+  const versionNumber = new Map(versions.map((v) => [v.id, v.version_number]));
+  return (
+    <ul className="space-y-3">
+      {comments.map((c) => {
+        const author = users.get(c.author_id);
+        const v = c.version_id ? versionNumber.get(c.version_id) : undefined;
+        return (
+          <li key={c.id} className="space-y-1 rounded-lg bg-muted/50 p-3">
+            <p className="text-xs text-muted-foreground">
+              <span className="font-medium text-foreground">{author?.name ?? "Unknown user"}</span>
+              {author ? ` · ${author.title}` : ""} · {formatTimestamp(c.created_at)}
+              {v ? ` · on v${v}` : ""}
+            </p>
+            <p className="text-sm whitespace-pre-wrap">{c.body}</p>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export default function AssetPage(props: PageProps<"/assets/[id]">) {
+  return (
+    <Suspense fallback={<EmptyState>Loading the asset…</EmptyState>}>
+      <AssetWorkspace {...props} />
+    </Suspense>
   );
 }

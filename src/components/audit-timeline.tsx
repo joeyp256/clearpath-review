@@ -1,0 +1,71 @@
+import { formatTimestamp } from "@/lib/dates";
+import { flagDisplay } from "@/lib/flag-display";
+import type { AuditEvent, User } from "@/lib/queries";
+
+function text(value: unknown): string | undefined {
+  return typeof value === "string" && value ? value : undefined;
+}
+
+function describe(event: AuditEvent): { summary: string; detail?: string } {
+  const m = event.metadata;
+  const v = typeof m.version_number === "number" ? `v${m.version_number}` : "";
+  switch (event.action) {
+    case "submitted":
+      return { summary: `submitted ${v || "the asset"}` };
+    case "resubmitted":
+      return { summary: `resubmitted as ${v}`, detail: text(m.change_note) };
+    case "prescreen_completed": {
+      const n = Number(m.rule_flags ?? 0);
+      const rules = text(m.rules_version);
+      return { summary: `Pre-screen found ${n} ${n === 1 ? "issue" : "issues"}${rules ? ` (rules ${rules})` : ""}` };
+    }
+    case "assigned":
+      return { summary: "assigned it to themselves" };
+    case "flag_accepted":
+    case "flag_dismissed": {
+      const title = text(m.rule_id) ? flagDisplay(m.rule_id as string).title : "a flag";
+      const verb = event.action === "flag_accepted" ? "accepted" : "dismissed";
+      return { summary: `${verb} ${m.severity === "blocker" ? "blocker" : "flag"} “${title}”`, detail: text(m.reason) };
+    }
+    case "changes_requested":
+      return { summary: `requested changes on ${v || "this version"}` };
+    case "approved":
+      return { summary: `approved ${v}` };
+    case "commented":
+      return { summary: "commented" };
+    case "ai_review_completed": {
+      const n = Number(m.llm_flags ?? 0);
+      return { summary: `AI review added ${n} ${n === 1 ? "flag" : "flags"}` };
+    }
+    case "ai_review_failed":
+      return { summary: "AI review failed; the rules check still applies", detail: text(m.error) };
+    default:
+      return { summary: event.action.replace(/_/g, " ") };
+  }
+}
+
+/** The append-only audit log, oldest first. System events have no actor. */
+export function AuditTimeline({ events, users }: { events: AuditEvent[]; users: Map<string, User> }) {
+  if (events.length === 0) return <p className="text-sm text-muted-foreground">No activity yet.</p>;
+  return (
+    <ol className="relative space-y-4 border-l pl-5">
+      {events.map((event) => {
+        const { summary, detail } = describe(event);
+        const actor = event.actor_id ? users.get(event.actor_id)?.name ?? "Unknown user" : null;
+        return (
+          <li key={event.id} className="relative">
+            <span className="absolute top-1.5 -left-[24.5px] size-2 rounded-full border-2 border-background bg-muted-foreground/60" aria-hidden />
+            <p className="text-sm">
+              {actor ? <span className="font-medium">{actor} </span> : <span className="font-medium">System: </span>}
+              {summary}
+            </p>
+            {detail ? <p className="mt-0.5 text-sm text-muted-foreground italic">“{detail}”</p> : null}
+            <p className="text-xs text-muted-foreground">
+              <time dateTime={event.created_at}>{formatTimestamp(event.created_at)}</time>
+            </p>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}

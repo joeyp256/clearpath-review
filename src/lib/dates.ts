@@ -3,6 +3,9 @@
  * `date` ("YYYY-MM-DD"); comparing it with timestamps would be off by one
  * around midnight because Vercel runs in UTC.
  */
+/** ClearPath's compliance team works in Pacific time; due dates and timestamps use it. */
+export const COMPANY_TIME_ZONE = "America/Los_Angeles";
+
 export type DueStatus =
   | { kind: "overdue"; days: number }
   | { kind: "today" }
@@ -46,4 +49,24 @@ export function dueLabel(status: DueStatus): string {
     case "later":
       return status.days === 1 ? "Due tomorrow" : `Due in ${status.days} days`;
   }
+}
+
+/** "Dec 12, 3:04 PM PT", for audit and comment timestamps. */
+export function formatTimestamp(iso: string): string {
+  const text = new Intl.DateTimeFormat("en-US", {
+    timeZone: COMPANY_TIME_ZONE,
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(new Date(iso));
+  return `${text} PT`;
+}
+
+/** "Dec 19, 2026" for a "YYYY-MM-DD" date, without shifting it through a time zone. */
+export function formatDate(isoDate: string): string {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" }).format(
+    new Date(Date.UTC(y, m - 1, d)),
+  );
 }

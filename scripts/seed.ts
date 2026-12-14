@@ -12,7 +12,7 @@
 import { createClient } from "@supabase/supabase-js";
 import ws from "ws";
 import { SEED_ASSETS, type SeedAsset } from "../src/fixtures/seed-assets";
-import { todayIn } from "../src/lib/dates";
+import { COMPANY_TIME_ZONE, todayIn } from "../src/lib/dates";
 import { RULES_VERSION, runRules } from "../src/lib/rules";
 
 const url = process.env.SUPABASE_URL;
@@ -37,7 +37,6 @@ const SEED_USERS = [
 type UserName = (typeof SEED_USERS)[number]["name"];
 
 /** Calendar dates are computed in Pacific time, where the compliance team works. */
-const TIME_ZONE = "America/Los_Angeles";
 
 // ---------------------------------------------------------------------------
 // Each asset's story
@@ -326,7 +325,7 @@ async function main() {
   const users = new Map(inserted.data.map((u) => [u.name as UserName, u.id as string]));
   console.log(`Seeded ${users.size} users: ${[...users.keys()].join(", ")}`);
 
-  const today = todayIn(TIME_ZONE, NOW);
+  const today = todayIn(COMPANY_TIME_ZONE, NOW);
   for (const story of STORIES) {
     const r = await seedStory(story, users, today);
     console.log(`  ${r.status.padEnd(17)} v${r.versions}  ${String(r.flags).padStart(2)} flags  ${r.title}`);

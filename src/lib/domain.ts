@@ -6,6 +6,9 @@ export type ProductType = (typeof PRODUCT_TYPES)[number];
 export const CHANNELS = ["email", "social", "landing_page", "display", "affiliate"] as const;
 export type Channel = (typeof CHANNELS)[number];
 
+/** Matches the asset_versions.body length check in the schema. */
+export const MAX_BODY = 5000;
+
 export type Severity = "blocker" | "warning" | "info";
 export type FlagStatus = "open" | "accepted" | "dismissed";
 export type AssetStatus = "submitted" | "in_review" | "changes_requested" | "approved";
