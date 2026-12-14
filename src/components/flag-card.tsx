@@ -64,6 +64,7 @@ export function FlagCard({ flags, users, actions }: { flags: Flag[]; users: Map<
           <span className="font-medium text-foreground">{dismissed ? "Dismissed" : "Confirmed issue"}</span>
           {resolver ? ` by ${resolver}` : ""}
           {flag.resolved_at ? `, ${formatTimestamp(flag.resolved_at)}` : ""}
+          {flag.carried_from ? " · carried over from the previous version (same text)" : ""}
           {flag.resolution_note ? <span className="mt-0.5 block">“{flag.resolution_note}”</span> : null}
         </p>
       ) : null}

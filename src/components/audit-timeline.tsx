@@ -6,7 +6,7 @@ function text(value: unknown): string | undefined {
   return typeof value === "string" && value ? value : undefined;
 }
 
-function describe(event: AuditEvent): { summary: string; detail?: string } {
+function describe(event: AuditEvent, users: Map<string, User>): { summary: string; detail?: string } {
   const m = event.metadata;
   const v = typeof m.version_number === "number" ? `v${m.version_number}` : "";
   switch (event.action) {
@@ -19,8 +19,15 @@ function describe(event: AuditEvent): { summary: string; detail?: string } {
       const rules = text(m.rules_version);
       return { summary: `Rules check: ${n} ${n === 1 ? "match" : "matches"}${rules ? ` (rules ${rules})` : ""}` };
     }
-    case "assigned":
-      return { summary: "assigned it to themselves" };
+    case "assigned": {
+      // Older events have no assignee_id: those were always self-assignments.
+      const to = typeof m.assignee_id === "string" && m.assignee_id !== event.actor_id ? users.get(m.assignee_id)?.name : null;
+      return { summary: to ? `assigned it to ${to}` : "assigned it to themselves" };
+    }
+    case "dismissals_carried": {
+      const n = Number(m.count ?? 0);
+      return { summary: `Kept ${n} ${n === 1 ? "dismissal" : "dismissals"} from v${text(m.from_version)}: same text, flagged again` };
+    }
     case "flag_accepted":
     case "flag_dismissed": {
       const title = text(m.rule_id) ? flagDisplay(m.rule_id as string).title : "a flag";
@@ -66,7 +73,7 @@ export function AuditTimeline({ events, users }: { events: AuditEvent[]; users: 
   return (
     <ol className="relative space-y-4 border-l pl-5">
       {collapse(events).map((event) => {
-        const { summary, detail } = describe(event);
+        const { summary, detail } = describe(event, users);
         const actor = event.actor_id ? users.get(event.actor_id)?.name ?? "Unknown user" : null;
         return (
           <li key={event.id} className="relative">

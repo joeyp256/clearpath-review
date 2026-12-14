@@ -88,7 +88,7 @@ export function ResubmitCheck({
                     <p className="text-xs">
                       Dismissed on v{previousVersion}
                       {r.prior.resolved_by_name ? ` by ${r.prior.resolved_by_name}` : ""}
-                      {r.prior.resolution_note ? `: “${r.prior.resolution_note}”` : "."}
+                      {r.prior.resolution_note ? `: “${r.prior.resolution_note}”` : "."} Stays dismissed if you leave it as is.
                     </p>
                   }
                 />

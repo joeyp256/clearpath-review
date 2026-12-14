@@ -23,7 +23,7 @@ export type ResubmitState = { error?: string; fieldErrors?: Partial<Record<Resub
 
 export async function resubmitAsset(_prev: ResubmitState, formData: FormData): Promise<ResubmitState> {
   const viewer = await getViewer();
-  if (viewer.role !== "marketer") return { error: "Switch to the Marketer view to resubmit." };
+  if (viewer.role !== "marketer") return { error: "Only marketers resubmit copy." };
 
   const parsed = ResubmitSchema.safeParse({
     assetId: formData.get("assetId") ?? "",
@@ -67,7 +67,7 @@ export async function resubmitAsset(_prev: ResubmitState, formData: FormData): P
   after(() => runLlmReview(versionId as string));
 
   revalidatePath("/queue");
-  revalidatePath("/my-submissions");
+  revalidatePath("/submissions");
   revalidatePath(`/assets/${assetId}`);
   redirect(`/assets/${assetId}?resubmitted=1`);
 }

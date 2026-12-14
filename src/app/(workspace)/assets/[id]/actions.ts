@@ -22,7 +22,7 @@ const Text = (empty: string) =>
 
 async function asReviewer(): Promise<Viewer | ActionResult> {
   const viewer = await getViewer();
-  return viewer.role === "reviewer" ? viewer : { error: "Only reviewers can do this. Switch to Reviewer in the sidebar." };
+  return viewer.role === "reviewer" ? viewer : { error: "Only compliance reviewers can do this. Sign in as Scooby or Velma." };
 }
 
 function isViewer(v: Viewer | ActionResult): v is Viewer {
@@ -33,7 +33,7 @@ async function run(assetId: string, fn: string, args: Record<string, unknown>): 
   const { error } = await db().rpc(fn, args);
   if (error) return { error: userMessage(error) };
   revalidatePath("/queue");
-  revalidatePath("/my-submissions");
+  revalidatePath("/submissions");
   revalidatePath(`/assets/${assetId}`);
   refresh();
   return {};
@@ -49,6 +49,19 @@ export async function assignToMe(assetId: string): Promise<ActionResult> {
   const viewer = await asReviewer();
   if (!isViewer(viewer)) return viewer;
   return run(parsed.data, "assign_to_me", { p_actor: viewer.id, p_asset: parsed.data });
+}
+
+/** Assign to a reviewer. The database lets only the compliance lead assign someone else. */
+export async function assignAsset(input: { assetId: string; assigneeId: string }): Promise<ActionResult> {
+  const parsed = z.object({ assetId: Id, assigneeId: Id }).safeParse(input);
+  if (!parsed.success) return invalid(parsed);
+  const viewer = await asReviewer();
+  if (!isViewer(viewer)) return viewer;
+  if (parsed.data.assigneeId !== viewer.id && !viewer.isLead) {
+    return { error: "Only the compliance lead can assign work to someone else." };
+  }
+  const { assetId, assigneeId } = parsed.data;
+  return run(assetId, "assign_asset", { p_actor: viewer.id, p_asset: assetId, p_assignee: assigneeId });
 }
 
 const ResolveInput = z.object({
@@ -72,7 +85,7 @@ export async function resolveFlag(input: z.input<typeof ResolveInput>): Promise<
     if (error) return { error: userMessage(error) };
   }
   revalidatePath("/queue");
-  revalidatePath("/my-submissions");
+  revalidatePath("/submissions");
   revalidatePath(`/assets/${assetId}`);
   refresh();
   return {};
@@ -144,7 +157,7 @@ export async function retryAiReview(input: z.input<typeof DecisionInput>): Promi
   if (error) return { error: userMessage(error) };
   await runLlmReview(versionId);
   revalidatePath("/queue");
-  revalidatePath("/my-submissions");
+  revalidatePath("/submissions");
   revalidatePath(`/assets/${assetId}`);
   refresh();
   return {};

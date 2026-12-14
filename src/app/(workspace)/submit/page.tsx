@@ -3,15 +3,15 @@ import { FormSkeleton } from "@/components/skeletons";
 import Link from "next/link";
 import { EmptyState, PageHeader, PageShell } from "@/components/page-header";
 import { companyToday } from "@/lib/today";
-import { getViewerRole } from "@/lib/viewer";
+import { getViewer } from "@/lib/viewer";
 import { SubmitForm } from "./submit-form";
 
 async function SubmitContent() {
-  const role = await getViewerRole();
-  if (role !== "marketer") {
+  const viewer = await getViewer();
+  if (viewer.role !== "marketer") {
     return (
       <EmptyState>
-        Submissions come from marketers. Switch to <strong>Marketer</strong> in the sidebar to try the submit flow, or go back to the{" "}
+        Submissions come from marketers. Sign in as Fred or Shaggy (marketing) to try the submit flow, or go back to the{" "}
         <Link href="/queue" className="underline underline-offset-4">
           review queue
         </Link>

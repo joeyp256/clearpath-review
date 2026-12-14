@@ -2,16 +2,26 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { ROLE_COOKIE, ROLE_HOME, parseRole } from "@/lib/roles";
+import { db } from "@/lib/db";
+import { HOME_COOKIE, USER_COOKIE, homeFor, type Role } from "@/lib/roles";
 
-export async function setViewerRole(formData: FormData) {
-  const role = parseRole(String(formData.get("role") ?? ""));
+const COOKIE = { path: "/", sameSite: "lax", httpOnly: true, maxAge: 60 * 60 * 24 * 30 } as const;
+
+/** Demo sign-in: picks a seeded person by email. Stands in for company SSO. */
+export async function signIn(formData: FormData) {
+  const email = String(formData.get("email") ?? "");
+  const { data } = await db().from("users").select("email, role").eq("email", email).maybeSingle();
+  if (!data) redirect("/login");
+  const home = homeFor(data.role as Role);
   const store = await cookies();
-  store.set(ROLE_COOKIE, role, {
-    path: "/",
-    sameSite: "lax",
-    httpOnly: true,
-    maxAge: 60 * 60 * 24 * 30,
-  });
-  redirect(ROLE_HOME[role]);
+  store.set(USER_COOKIE, data.email, COOKIE);
+  store.set(HOME_COOKIE, home, COOKIE);
+  redirect(home);
+}
+
+export async function signOut() {
+  const store = await cookies();
+  store.delete(USER_COOKIE);
+  store.delete(HOME_COOKIE);
+  redirect("/login");
 }

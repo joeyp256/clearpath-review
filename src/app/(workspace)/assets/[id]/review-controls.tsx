@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { Severity } from "@/lib/domain";
-import { addComment, approveAsset, assignToMe, requestChanges, resolveFlag, type ActionResult } from "./actions";
+import { addComment, approveAsset, assignAsset, assignToMe, requestChanges, resolveFlag, type ActionResult } from "./actions";
 
 export function useAction() {
   const [pending, startTransition] = useTransition();
@@ -55,6 +55,7 @@ export function DecisionPanel({
   openBlockers,
   acceptedBlockers,
   copyComments,
+  assign,
 }: {
   assetId: string;
   versionId: string;
@@ -65,6 +66,8 @@ export function DecisionPanel({
   acceptedBlockers: number;
   /** Reviewer comments on passages of this version, sent along with the request. */
   copyComments: number;
+  /** For the compliance lead: assign the asset to any reviewer. */
+  assign?: { assigneeId: string | null; reviewers: { id: string; name: string }[] };
 }) {
   const { pending, error, perform } = useAction();
   const [requesting, setRequesting] = useState(false);
@@ -74,9 +77,14 @@ export function DecisionPanel({
   const canApprove = openBlockers === 0 && acceptedBlockers === 0;
 
   return (
-    <section className="flex shrink-0 flex-col items-start gap-1.5 lg:max-w-md lg:items-end" aria-label="Decision">
+    <section className="flex shrink-0 flex-col items-start gap-1.5 lg:max-w-xl lg:items-end" aria-label="Decision">
       <div className="flex flex-wrap items-center gap-2">
-        {!assignedToMe ? (
+        {assign ? (
+          <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+            Reviewer
+            <AssignMenu assetId={assetId} assigneeId={assign.assigneeId} reviewers={assign.reviewers} />
+          </span>
+        ) : !assignedToMe ? (
           <Button variant="ghost" size="sm" disabled={pending} onClick={() => perform(() => assignToMe(assetId))}>
             <UserPlusIcon aria-hidden />
             {assigneeName ? `Take over from ${assigneeName}` : "Assign to me"}
@@ -215,6 +223,49 @@ export function CommentForm({ assetId, versionId }: { assetId: string; versionId
           {pending ? "Posting…" : "Post comment"}
         </Button>
       </div>
+      <ErrorText error={error} />
+    </div>
+  );
+}
+
+/**
+ * The compliance lead's assignment menu: pick who reviews an asset.
+ * Used on queue rows and in the review page header.
+ */
+export function AssignMenu({
+  assetId,
+  assigneeId,
+  reviewers,
+  className,
+}: {
+  assetId: string;
+  assigneeId: string | null;
+  reviewers: { id: string; name: string }[];
+  className?: string;
+}) {
+  const { pending, error, perform } = useAction();
+  const id = useId();
+  return (
+    <div className={className}>
+      <label htmlFor={id} className="sr-only">
+        Assign to
+      </label>
+      <select
+        id={id}
+        value={assigneeId ?? ""}
+        disabled={pending}
+        onChange={(e) => {
+          if (e.target.value) perform(() => assignAsset({ assetId, assigneeId: e.target.value }));
+        }}
+        className="h-7 max-w-40 rounded-md border border-input bg-background px-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+      >
+        {assigneeId ? null : <option value="">Unassigned</option>}
+        {reviewers.map((r) => (
+          <option key={r.id} value={r.id}>
+            {r.name}
+          </option>
+        ))}
+      </select>
       <ErrorText error={error} />
     </div>
   );

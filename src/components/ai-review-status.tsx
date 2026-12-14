@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { LoaderCircleIcon, RotateCwIcon } from "lucide-react";
-import { retryAiReview } from "@/app/assets/[id]/actions";
+import { retryAiReview } from "@/app/(workspace)/assets/[id]/actions";
 import { Button } from "@/components/ui/button";
 import type { AiState } from "@/lib/ai-state";
 

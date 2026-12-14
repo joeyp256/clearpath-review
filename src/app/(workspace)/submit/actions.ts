@@ -41,7 +41,7 @@ export type SubmitState = {
 export async function submitAsset(_prev: SubmitState, formData: FormData): Promise<SubmitState> {
   const viewer = await getViewer();
   if (viewer.role !== "marketer") {
-    return { error: "Switch to the Marketer view to submit copy." };
+    return { error: "Only marketers submit copy. Sign in as Fred or Shaggy." };
   }
 
   const parsed = SubmissionSchema.safeParse({
@@ -84,6 +84,6 @@ export async function submitAsset(_prev: SubmitState, formData: FormData): Promi
   if (version) after(() => runLlmReview(version.id));
 
   revalidatePath("/queue");
-  revalidatePath("/my-submissions");
+  revalidatePath("/submissions");
   redirect(`/assets/${assetId}?submitted=1`);
 }

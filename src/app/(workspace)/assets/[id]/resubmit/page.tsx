@@ -24,7 +24,7 @@ async function Resubmit({ params }: { params: Promise<{ id: string }> }) {
 
   const blocked =
     viewer.role !== "marketer"
-      ? "Only marketers resubmit copy. Switch to Marketer in the sidebar."
+      ? "Only the marketer who submitted this asset can resubmit it."
       : asset.created_by !== viewer.id
         ? `Only ${asset.created_by_name}, who submitted this asset, can resubmit it.`
         : asset.status !== "changes_requested"

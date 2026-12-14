@@ -1,10 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { ROLE_COOKIE, ROLE_HOME, parseRole } from "@/lib/roles";
+import { HOMES, HOME_COOKIE, USER_COOKIE } from "@/lib/roles";
 
-/** Send "/" to the current role's home page. */
+/** Sends anyone not signed in to /login, and "/" to the signed-in person's home page. */
 export function proxy(request: NextRequest) {
-  const role = parseRole(request.cookies.get(ROLE_COOKIE)?.value);
-  return NextResponse.redirect(new URL(ROLE_HOME[role], request.url));
+  if (!request.cookies.get(USER_COOKIE)?.value) {
+    return NextResponse.redirect(new URL("/login", request.url));
+  }
+  if (request.nextUrl.pathname === "/") {
+    const home = HOMES.find((h) => h === request.cookies.get(HOME_COOKIE)?.value) ?? "/login";
+    return NextResponse.redirect(new URL(home, request.url));
+  }
+  return NextResponse.next();
 }
 
-export const config = { matcher: "/" };
+export const config = { matcher: ["/((?!login|_next/|favicon\\.ico).*)"] };

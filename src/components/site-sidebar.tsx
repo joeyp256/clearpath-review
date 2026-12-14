@@ -1,23 +1,22 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { FilePlusIcon, FilesIcon, InboxIcon, LayoutDashboardIcon } from "lucide-react";
-import { getStatusCounts } from "@/lib/queries";
+import { FilePlusIcon, FilesIcon, InboxIcon, LayoutDashboardIcon, LogOutIcon } from "lucide-react";
+import { signOut } from "@/app/actions";
+import { getOpenCount } from "@/lib/queries";
 import { getViewer } from "@/lib/viewer";
-import { RoleSwitcher } from "./role-switcher";
 import { NavLinks, type NavLink } from "./nav-links";
 
 async function SidebarBody() {
   const viewer = await getViewer();
   let links: NavLink[];
   if (viewer.role === "reviewer") {
-    const counts = await getStatusCounts();
-    links = [
-      { href: "/queue", label: "Review queue", icon: <InboxIcon />, count: counts.submitted + counts.in_review },
-      { href: "/dashboard", label: "Dashboard", icon: <LayoutDashboardIcon /> },
-    ];
+    // The lead watches everything waiting on compliance; an analyst, their own work.
+    const open = await getOpenCount(viewer.isLead ? undefined : viewer.id);
+    links = [{ href: "/queue", label: "Review queue", icon: <InboxIcon />, count: open }];
+    if (viewer.isLead) links.push({ href: "/dashboard", label: "Dashboard", icon: <LayoutDashboardIcon /> });
   } else {
     links = [
-      { href: "/my-submissions", label: "My submissions", icon: <FilesIcon /> },
+      { href: "/submissions", label: "Submissions", icon: <FilesIcon /> },
       { href: "/submit", label: "New submission", icon: <FilePlusIcon /> },
     ];
   }
@@ -27,15 +26,21 @@ async function SidebarBody() {
       <div className="min-w-0 flex-1 overflow-x-auto md:flex-none">
         <NavLinks links={links} />
       </div>
-      <div className="hidden space-y-2 border-t pt-3 md:mt-auto md:block">
-        <div className="px-1 text-sm leading-tight">
-          <div className="font-medium">{viewer.name}</div>
-          <div className="text-xs text-muted-foreground">{viewer.title}</div>
+      <div className="flex shrink-0 items-center gap-2 md:mt-auto md:border-t md:pt-3">
+        <div className="hidden min-w-0 flex-1 px-1 text-sm leading-tight md:block">
+          <div className="truncate font-medium">{viewer.name}</div>
+          <div className="truncate text-xs text-muted-foreground">{viewer.title}</div>
         </div>
-        <RoleSwitcher role={viewer.role} />
-      </div>
-      <div className="md:hidden">
-        <RoleSwitcher role={viewer.role} />
+        <form action={signOut}>
+          <button
+            type="submit"
+            className="flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+            title={`Signed in as ${viewer.email}`}
+          >
+            <LogOutIcon className="size-3.5" aria-hidden />
+            Switch user
+          </button>
+        </form>
       </div>
     </>
   );

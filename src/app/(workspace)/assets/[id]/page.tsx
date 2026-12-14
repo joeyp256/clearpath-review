@@ -18,7 +18,7 @@ import { formatDate, formatTimestamp } from "@/lib/dates";
 import { companyToday } from "@/lib/today";
 import { CHANNEL_LABEL, PRODUCT_LABEL } from "@/lib/domain";
 import { getAssetDetail, type AssetDetail, type AuditEvent, type Comment, type Flag } from "@/lib/queries";
-import { ROLE_HOME } from "@/lib/roles";
+import { homeFor } from "@/lib/roles";
 import { aiReviewState } from "@/lib/ai-state";
 import { getViewer } from "@/lib/viewer";
 import { diffStats, wordDiff } from "@/lib/word-diff";
@@ -103,9 +103,9 @@ async function AssetWorkspace({ params, searchParams }: PageProps<"/assets/[id]"
       <header className="shrink-0 space-y-3 border-b px-4 py-4 md:px-6">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between lg:gap-8">
           <div className="min-w-0 flex-1 space-y-1">
-            <Link href={ROLE_HOME[role]} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+            <Link href={homeFor(role)} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
               <ArrowLeftIcon className="size-3" aria-hidden />
-              {role === "reviewer" ? "Review queue" : "My submissions"}
+              {role === "reviewer" ? "Review queue" : "Submissions"}
             </Link>
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl font-semibold tracking-tight">{asset.title}</h1>
@@ -123,6 +123,11 @@ async function AssetWorkspace({ params, searchParams }: PageProps<"/assets/[id]"
               openBlockers={countIssues(flags, "open")}
               acceptedBlockers={countIssues(flags, "accepted")}
               copyComments={reviewerNotes}
+              assign={
+                viewer.isLead
+                  ? { assigneeId: asset.assignee_id, reviewers: [...users.values()].filter((u) => u.role === "reviewer") }
+                  : undefined
+              }
             />
           ) : (
             <StatusNote detail={detail} canResubmit={canResubmit} />
