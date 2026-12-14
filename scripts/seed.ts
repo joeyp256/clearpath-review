@@ -15,7 +15,7 @@ import ws from "ws";
 import { SEED_ASSETS, type SeedAsset } from "../src/fixtures/seed-assets";
 import { COMPANY_TIME_ZONE, todayIn } from "../src/lib/dates";
 import { flagDisplay } from "../src/lib/flag-display";
-import { DEFAULT_GEMINI_MODEL, failureReason, reviewCopy } from "../src/lib/llm-review";
+import { DEFAULT_GEMINI_MODEL, failureReason, llmConfigFromEnv, reviewCopy } from "../src/lib/llm-review";
 import { RULES_VERSION, runRules } from "../src/lib/rules";
 
 const url = process.env.SUPABASE_URL;
@@ -215,17 +215,18 @@ async function seedStory(story: Story, users: Map<UserName, string>, today: stri
 
   /** Same rows and audit metadata as record_llm_review, with a backdated time. */
   async function seedAiReview(id: string, body: string, ruleFindings: string[], at: string) {
-    const model = process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
+    const config = llmConfigFromEnv();
+    let model = config?.model ?? DEFAULT_GEMINI_MODEL;
     let succeeded = false;
     let count = 0;
     let reason: string | null = null;
     try {
-      const apiKey = process.env.GEMINI_API_KEY;
-      if (!apiKey) throw new Error("not_configured");
+      if (!config) throw new Error("not_configured");
       const review = await reviewCopy(
         { text: body, productType: asset.productType, channel: asset.channel, ruleFindings: [...new Set(ruleFindings)] },
-        { apiKey, model },
+        config,
       );
+      model = review.model;
       for (const f of review.flags) {
         const { category, ...flag } = f;
         await insert("flags", { ...flag, rule_id: `llm:${category}`, source: "llm", version_id: id });

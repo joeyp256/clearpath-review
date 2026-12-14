@@ -23,6 +23,8 @@ import { CHANNEL_LABEL, PRODUCT_LABEL, type Channel, type ProductType } from "./
 
 /** Default model; override with GEMINI_MODEL. */
 export const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
+/** Tried once when the main model is busy or rate-limited; it has separate capacity. Override with GEMINI_FALLBACK_MODEL. */
+export const DEFAULT_GEMINI_FALLBACK_MODEL = "gemini-3.1-flash-lite";
 
 export const LLM_CATEGORIES = {
   misleading_claim: "A claim that is likely to mislead a reasonable consumer, even if each word is literally true.",
@@ -165,12 +167,23 @@ export function parseModelResponse(raw: string, text: string): { flags: LlmFlag[
   return { flags, dropped };
 }
 
-export type LlmConfig = { apiKey: string; model: string; timeoutMs?: number };
+export type LlmConfig = { apiKey: string; model: string; fallbackModel?: string; timeoutMs?: number };
 
-async function callGemini(prompt: { system: string; user: string }, config: LlmConfig): Promise<string> {
+/** Model settings from the environment, shared by the app and the seed script. */
+export function llmConfigFromEnv(): LlmConfig | null {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return null;
+  return {
+    apiKey,
+    model: process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL,
+    fallbackModel: process.env.GEMINI_FALLBACK_MODEL || DEFAULT_GEMINI_FALLBACK_MODEL,
+  };
+}
+
+async function callGemini(prompt: { system: string; user: string }, config: LlmConfig, model: string): Promise<string> {
   const ai = new GoogleGenAI({ apiKey: config.apiKey });
   const response = await ai.models.generateContent({
-    model: config.model,
+    model,
     contents: [{ role: "user", parts: [{ text: prompt.user }] }],
     config: {
       systemInstruction: prompt.system,
@@ -189,15 +202,19 @@ async function callGemini(prompt: { system: string; user: string }, config: LlmC
 export async function reviewCopy(input: ReviewInput, config: LlmConfig): Promise<ReviewResult> {
   const prompt = buildPrompt(input, newBoundary(input.text));
   let raw: string;
+  let model = config.model;
   try {
-    raw = await callGemini(prompt, config);
+    raw = await callGemini(prompt, config, model);
   } catch (error) {
-    // One retry for a busy or rate-limited API; anything else fails straight away.
+    // One more try when the API is busy or rate-limited, on the fallback model
+    // if there is one (separate capacity), else on the same model after a pause.
+    // Anything else fails straight away.
     if (!/^api_error (429|5\d\d)$/.test(failureReason(error))) throw error;
-    await new Promise((resolve) => setTimeout(resolve, 2000));
-    raw = await callGemini(prompt, config);
+    model = config.fallbackModel ?? config.model;
+    if (model === config.model) await new Promise((resolve) => setTimeout(resolve, 2000));
+    raw = await callGemini(prompt, config, model);
   }
-  return { ...parseModelResponse(raw, input.text), model: config.model };
+  return { ...parseModelResponse(raw, input.text), model };
 }
 
 /** A short, safe reason for the audit log. Never includes request details or keys. */

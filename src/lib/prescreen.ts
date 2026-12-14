@@ -8,11 +8,11 @@ import "server-only";
 import { db } from "./db";
 import type { Channel, ProductType } from "./domain";
 import { flagDisplay } from "./flag-display";
-import { DEFAULT_GEMINI_MODEL, failureReason, reviewCopy } from "./llm-review";
+import { DEFAULT_GEMINI_MODEL, failureReason, llmConfigFromEnv, reviewCopy } from "./llm-review";
 
 export async function runLlmReview(versionId: string): Promise<void> {
-  const model = process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
-  const record = (succeeded: boolean, flags: unknown[] | null, error: string | null) =>
+  const config = llmConfigFromEnv();
+  const record = (succeeded: boolean, flags: unknown[] | null, error: string | null, model = config?.model ?? DEFAULT_GEMINI_MODEL) =>
     db().rpc("record_llm_review", { p_version: versionId, p_succeeded: succeeded, p_flags: flags, p_model: model, p_error: error });
 
   try {
@@ -32,8 +32,7 @@ export async function runLlmReview(versionId: string): Promise<void> {
     if (assetError || !asset) throw new Error("load_failed");
     const ruleFlags = (version.flags as { rule_id: string; source: string }[]).filter((f) => f.source === "rule");
 
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) throw new Error("not_configured");
+    if (!config) throw new Error("not_configured");
 
     const result = await reviewCopy(
       {
@@ -42,9 +41,9 @@ export async function runLlmReview(versionId: string): Promise<void> {
         channel: asset.channel,
         ruleFindings: [...new Set(ruleFlags.map((f) => flagDisplay(f.rule_id).title))],
       },
-      { apiKey, model },
+      config,
     );
-    const { error: saveError } = await record(true, result.flags, null);
+    const { error: saveError } = await record(true, result.flags, null, result.model);
     if (saveError) console.error("record_llm_review failed", saveError.message);
   } catch (error) {
     const reason = error instanceof Error && /^(not_configured|load_failed)$/.test(error.message) ? error.message : failureReason(error);
