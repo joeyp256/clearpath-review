@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeftIcon, CheckCircle2Icon } from "lucide-react";
 import { cn } from "cn";
+import { AiReviewStatus } from "@/components/ai-review-status";
 import { AuditTimeline } from "@/components/audit-timeline";
 import { DueBadge, StatusBadge } from "@/components/badges";
 import { FlagCard } from "@/components/flag-card";
@@ -16,6 +17,7 @@ import { companyToday } from "@/lib/today";
 import { CHANNEL_LABEL, PRODUCT_LABEL } from "@/lib/domain";
 import { getAssetDetail, type AssetDetail, type AuditEvent, type Flag } from "@/lib/queries";
 import { ROLE_HOME } from "@/lib/roles";
+import { aiReviewState } from "@/lib/ai-state";
 import { getViewer } from "@/lib/viewer";
 import { diffStats, wordDiff } from "@/lib/word-diff";
 import { CommentForm, DecisionPanel, FlagActions } from "./review-controls";
@@ -32,6 +34,8 @@ async function AssetWorkspace({ params, searchParams }: PageProps<"/assets/[id]"
   const awaitingReview = asset.status === "submitted" || asset.status === "in_review";
   // Decisions apply only to the latest version of an asset still under review.
   const canDecide = role === "reviewer" && isLatest && awaitingReview;
+  // companyToday() above marks this render as request-time, so the helper may read the clock.
+  const aiState = aiReviewState(version.llm_status, version.submitted_at);
   const canResubmit = role === "marketer" && asset.created_by === viewer.id && asset.status === "changes_requested";
   const previous = detail.versions.find((v) => v.version_number === version.version_number - 1);
   const showDiff = query.view === "changes" && previous !== undefined;
@@ -83,6 +87,13 @@ async function AssetWorkspace({ params, searchParams }: PageProps<"/assets/[id]"
 
       <VersionBar detail={detail} isLatest={isLatest} />
       <RiskSummary flags={flags} />
+      <AiReviewStatus
+        assetId={asset.id}
+        versionId={version.id}
+        state={aiState}
+        aiFlags={flags.filter((f) => f.source === "llm").length}
+        canRetry={isLatest}
+      />
       {canDecide ? (
         <DecisionPanel
           assetId={asset.id}

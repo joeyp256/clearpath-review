@@ -2,11 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 import { CopyBody } from "@/lib/copy-schema";
 import { db } from "@/lib/db";
 import { userMessage } from "@/lib/db-errors";
 import type { Channel, ProductType } from "@/lib/domain";
+import { runLlmReview } from "@/lib/prescreen";
 import { RULES_VERSION, runRules } from "@/lib/rules";
 import { getViewer } from "@/lib/viewer";
 
@@ -53,7 +55,7 @@ export async function resubmitAsset(_prev: ResubmitState, formData: FormData): P
   if (latest?.body === body) return { fieldErrors: { body: "The copy is the same as the current version. Make the requested changes first." } };
 
   const flags = runRules({ text: body, productType: asset.product_type as ProductType, channel: asset.channel as Channel });
-  const { error } = await db().rpc("resubmit_asset", {
+  const { data: versionId, error } = await db().rpc("resubmit_asset", {
     p_actor: viewer.id,
     p_asset: assetId,
     p_body: body,
@@ -62,6 +64,7 @@ export async function resubmitAsset(_prev: ResubmitState, formData: FormData): P
     p_rules_version: RULES_VERSION,
   });
   if (error) return { error: userMessage(error) };
+  after(() => runLlmReview(versionId as string));
 
   revalidatePath("/queue");
   revalidatePath("/my-submissions");

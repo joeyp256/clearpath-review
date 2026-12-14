@@ -10,6 +10,7 @@ import { refresh, revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { userMessage } from "@/lib/db-errors";
+import { runLlmReview } from "@/lib/prescreen";
 import { getViewer, type Viewer } from "@/lib/viewer";
 
 export type ActionResult = { error?: string };
@@ -97,4 +98,24 @@ export async function addComment(input: z.input<typeof CommentInput>): Promise<A
   const viewer = await getViewer();
   const { assetId, versionId, body } = parsed.data;
   return run(assetId, "add_comment", { p_actor: viewer.id, p_asset: assetId, p_version: versionId, p_body: body });
+}
+
+/**
+ * Runs the AI review again for a version whose review failed or stalled.
+ * Anyone viewing the asset can retry. Runs in the request (a few seconds)
+ * so the page shows the result when it returns.
+ */
+export async function retryAiReview(input: z.input<typeof DecisionInput>): Promise<ActionResult> {
+  const parsed = DecisionInput.safeParse(input);
+  if (!parsed.success) return invalid(parsed);
+  await getViewer();
+  const { assetId, versionId } = parsed.data;
+  const { error } = await db().rpc("restart_llm_review", { p_version: versionId });
+  if (error) return { error: userMessage(error) };
+  await runLlmReview(versionId);
+  revalidatePath("/queue");
+  revalidatePath("/my-submissions");
+  revalidatePath(`/assets/${assetId}`);
+  refresh();
+  return {};
 }

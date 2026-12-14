@@ -3,7 +3,8 @@
  *
  *   npm run seed
  *
- * Every flag comes from the real rules engine. Each asset's history (assign,
+ * Every flag comes from the real rules engine, and every version gets a real
+ * AI review (Gemini) when GEMINI_API_KEY is set; otherwise it's recorded as failed. Each asset's history (assign,
  * resolve flags, request changes, resubmit, approve) is replayed with
  * backdated timestamps, and writes the same rows and audit metadata as the
  * database functions in supabase/migrations/*_functions.sql. Seed rows are
@@ -13,6 +14,8 @@ import { createClient } from "@supabase/supabase-js";
 import ws from "ws";
 import { SEED_ASSETS, type SeedAsset } from "../src/fixtures/seed-assets";
 import { COMPANY_TIME_ZONE, todayIn } from "../src/lib/dates";
+import { flagDisplay } from "../src/lib/flag-display";
+import { DEFAULT_GEMINI_MODEL, failureReason, reviewCopy } from "../src/lib/llm-review";
 import { RULES_VERSION, runRules } from "../src/lib/rules";
 
 const url = process.env.SUPABASE_URL;
@@ -176,6 +179,7 @@ async function seedStory(story: Story, users: Map<UserName, string>, today: stri
   let versionIndex = -1;
   let versionId = "";
   let flagIds: { id: string; rule_id: string; severity: string }[] = [];
+  let aiFlags = 0;
 
   async function addVersion(at: Date, by: UserName, action: "submitted" | "resubmitted") {
     versionIndex += 1;
@@ -206,6 +210,43 @@ async function seedStory(story: Story, users: Map<UserName, string>, today: stri
       rules_version: RULES_VERSION,
       rule_flags: flags.length,
     });
+    await seedAiReview(versionId, version.body, flags.map((f) => flagDisplay(f.rule_id).title), plusSeconds(at, 9));
+  }
+
+  /** Same rows and audit metadata as record_llm_review, with a backdated time. */
+  async function seedAiReview(id: string, body: string, ruleFindings: string[], at: string) {
+    const model = process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
+    let succeeded = false;
+    let count = 0;
+    let reason: string | null = null;
+    try {
+      const apiKey = process.env.GEMINI_API_KEY;
+      if (!apiKey) throw new Error("not_configured");
+      const review = await reviewCopy(
+        { text: body, productType: asset.productType, channel: asset.channel, ruleFindings: [...new Set(ruleFindings)] },
+        { apiKey, model },
+      );
+      for (const f of review.flags) {
+        const { category, ...flag } = f;
+        await insert("flags", { ...flag, rule_id: `llm:${category}`, source: "llm", version_id: id });
+      }
+      succeeded = true;
+      count = review.flags.length;
+    } catch (error) {
+      reason = error instanceof Error && error.message === "not_configured" ? "not_configured" : failureReason(error);
+      console.warn(`  AI review failed for ${asset.key}: ${reason}`);
+    }
+    const { error } = await supabase
+      .from("asset_versions")
+      .update({ llm_status: succeeded ? "completed" : "failed", llm_completed_at: at })
+      .eq("id", id);
+    if (error) throw new Error(`update llm status: ${error.message}`);
+    await audit(assetId, id, null, succeeded ? "ai_review_completed" : "ai_review_failed", at, {
+      model,
+      llm_flags: count,
+      error: reason,
+    });
+    aiFlags += count;
   }
 
   for (const step of story.steps) {
@@ -313,7 +354,7 @@ async function seedStory(story: Story, users: Map<UserName, string>, today: stri
     .eq("id", assetId);
   if (error) throw new Error(`update asset: ${error.message}`);
 
-  return { title: asset.title, status, versions: versionIndex + 1, flags: flagIds.length };
+  return { title: asset.title, status, versions: versionIndex + 1, flags: flagIds.length, aiFlags };
 }
 
 async function main() {
@@ -328,7 +369,7 @@ async function main() {
   const today = todayIn(COMPANY_TIME_ZONE, NOW);
   for (const story of STORIES) {
     const r = await seedStory(story, users, today);
-    console.log(`  ${r.status.padEnd(17)} v${r.versions}  ${String(r.flags).padStart(2)} flags  ${r.title}`);
+    console.log(`  ${r.status.padEnd(17)} v${r.versions}  ${String(r.flags).padStart(2)} rule + ${r.aiFlags} AI flags  ${r.title}`);
   }
 }
 

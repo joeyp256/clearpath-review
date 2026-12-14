@@ -2,12 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 import { COMPANY_TIME_ZONE, todayIn } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { userMessage } from "@/lib/db-errors";
 import { CopyBody } from "@/lib/copy-schema";
 import { CHANNELS, PRODUCT_TYPES } from "@/lib/domain";
+import { runLlmReview } from "@/lib/prescreen";
 import { RULES_VERSION, runRules } from "@/lib/rules";
 import { getViewer } from "@/lib/viewer";
 
@@ -75,6 +77,11 @@ export async function submitAsset(_prev: SubmitState, formData: FormData): Promi
     p_rules_version: RULES_VERSION,
   });
   if (error) return { error: userMessage(error) };
+
+  // The rule flags are saved. The AI review runs after the response is sent,
+  // so the marketer never waits on it.
+  const { data: version } = await db().from("asset_versions").select("id").eq("asset_id", assetId).eq("version_number", 1).single();
+  if (version) after(() => runLlmReview(version.id));
 
   revalidatePath("/queue");
   revalidatePath("/my-submissions");
