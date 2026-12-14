@@ -143,7 +143,7 @@ The references below are illustrative for a fictional company. Not legal advice;
 | `fixed-rate-claim` | mortgage | "fixed" near "rate" or "payment" | warning | Reg Z §1026.24(i): misleading "fixed" claims |
 | `missing-nmls` | mortgage | no "NMLS" identifier in the text | blocker | SAFE Act / state licensing |
 | `missing-equal-housing` | mortgage | no "Equal Housing Lender" / "Equal Housing Opportunity" | blocker | Fair Housing Act advertising |
-| `missing-terms-apply` | all | an offer with no "terms apply" / "subject to credit approval" | warning | General disclosure best practice |
+| `missing-terms-apply` | all | an offer with no "terms apply" / "subject to credit approval" | info (was warning; too noisy, Dec 14) | General disclosure best practice |
 | `missing-unsubscribe` | email | no "unsubscribe" | blocker | CAN-SPAM |
 | `missing-affiliate-disclosure` | affiliate, social | no "#ad", "sponsored", "paid partnership" or "affiliate" disclosure | blocker | FTC Endorsement Guides |
 | `testimonial-typicality` | all | quotes or "I saved $X" style testimonials with no "results not typical" | warning | FTC Endorsement Guides |
@@ -173,7 +173,7 @@ Implementation notes:
   4. On `failed` (or stale `pending`), the UI shows "AI review unavailable — rules check completed" and a **Retry AI review** button that runs step 2 again.
   - Nothing waits on the LLM. A durable queue with retries is the production answer (see Next steps).
 - Provider: Google Gemini (`gemini-2.5-flash`, free tier), called directly with `@google/genai` (no AI SDK wrapper), so the untrusted-input handling stays in a few lines that are easy to explain. Changed from Anthropic on Dec 14 because the Gemini API has a free tier. All provider code is in one function (`callGemini`), so switching back is one file. Free-tier prompts may be used by Google to improve its products, which is fine for fictional demo copy; production would use the paid tier.
-- One automatic retry after 2 seconds on a 429 or 5xx response; the Retry button covers anything else.
+- On a 429 or 5xx response, one more try on `gemini-3.1-flash-lite`, which has separate capacity (`2.5-flash-lite` is closed to new accounts) (the free tier returned 503s on Flash during testing). The audit log records which model answered. The Retry button covers anything else.
 
 ---
 

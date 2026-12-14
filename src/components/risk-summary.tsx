@@ -14,7 +14,10 @@ const FRAME: Record<Verdict, string> = {
 export function RiskSummary({ flags }: { flags: Flag[] }) {
   const tally = tallyFlags(flags);
   const verdict = verdictOf(tally);
-  const missing = flags.filter((f) => f.start_offset === null && f.status !== "dismissed").map((f) => missingLabel(f.rule_id));
+  // Info-level gaps (like "terms apply") stay on their flag cards; the summary is for what matters.
+  const missing = flags
+    .filter((f) => f.start_offset === null && f.status !== "dismissed" && f.severity !== "info")
+    .map((f) => missingLabel(f.rule_id));
   const dismissed = flags.filter((f) => f.status === "dismissed").length;
 
   return (

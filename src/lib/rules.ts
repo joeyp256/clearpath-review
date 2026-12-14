@@ -18,7 +18,7 @@
 import type { Channel, ProductType, Severity } from "./domain";
 
 /** Bump when any rule's behavior changes. Recorded on every pre-screen. */
-export const RULES_VERSION = "2026-12-14.1";
+export const RULES_VERSION = "2026-12-14.2";
 
 export const NEARBY_CHARS = 150;
 
@@ -324,7 +324,9 @@ export const RULES: Rule[] = [
   {
     id: "missing-terms-apply",
     title: 'Missing "terms apply"',
-    severity: "warning",
+    // Info, not warning: it fires on most offers, and as a warning it trained
+    // reviewers to skim past warnings (8 of 9 realistic test ads, Dec 14).
+    severity: "info",
     regulation: "Best practice",
     reference: "General disclosure best practice",
     appliesTo: {},
