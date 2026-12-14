@@ -172,7 +172,8 @@ Implementation notes:
   3. If the function is killed partway through, the status stays `pending`. The UI treats `pending` for more than ~2 minutes as failed.
   4. On `failed` (or stale `pending`), the UI shows "AI review unavailable — rules check completed" and a **Retry AI review** button that runs step 2 again.
   - Nothing waits on the LLM. A durable queue with retries is the production answer (see Next steps).
-- Provider: the Anthropic SDK called directly (no AI SDK wrapper), so the untrusted-input handling stays in a few lines that are easy to explain.
+- Provider: Google Gemini (`gemini-2.5-flash`, free tier), called directly with `@google/genai` (no AI SDK wrapper), so the untrusted-input handling stays in a few lines that are easy to explain. Changed from Anthropic on Dec 14 because the Gemini API has a free tier. All provider code is in one function (`callGemini`), so switching back is one file. Free-tier prompts may be used by Google to improve its products, which is fine for fictional demo copy; production would use the paid tier.
+- One automatic retry after 2 seconds on a 429 or 5xx response; the Retry button covers anything else.
 
 ---
 
