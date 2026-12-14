@@ -202,6 +202,26 @@ describe("review workflow", () => {
     );
   });
 
+  it("comments can point at a passage of one version", async () => {
+    const { assetId, versionId } = await submit();
+    await call("add_comment($1, $2, $3, $4, $5, $6, $7)", [reviewer, assetId, versionId, "Soften this.", "Act now", 0, 7]);
+    await call("add_comment($1, $2, $3, $4)", [marketer, assetId, versionId, "Thanks, on it."]);
+    const rows = await db.query("select body, quote, start_offset, end_offset from comments where asset_id = $1 order by created_at", [
+      assetId,
+    ]);
+    expect(rows.rows).toEqual([
+      { body: "Soften this.", quote: "Act now", start_offset: 0, end_offset: 7 },
+      { body: "Thanks, on it.", quote: null, start_offset: null, end_offset: null },
+    ]);
+    // A passage needs a version and a real range.
+    await expect(call("add_comment($1, $2, null, $3, $4, $5, $6)", [reviewer, assetId, "x", "Act", 0, 3])).rejects.toThrow(
+      /comments_anchor/,
+    );
+    await expect(call("add_comment($1, $2, $3, $4, $5, $6, $7)", [reviewer, assetId, versionId, "x", "Act", 5, 5])).rejects.toThrow(
+      /comments_anchor/,
+    );
+  });
+
   it("affiliate assets require a partner name", async () => {
     await expect(submit([], "affiliate", null)).rejects.toThrow(/affiliate_requires_partner/);
     await expect(submit([], "affiliate", "LendWise Media")).resolves.toBeTruthy();
