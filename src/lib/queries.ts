@@ -1,4 +1,5 @@
 import "server-only";
+import type { MetricsInput } from "./metrics";
 import { db } from "./db";
 import type { AssetStatus, Channel, FlagStatus, ProductType, Severity } from "./domain";
 import type { Role } from "./roles";
@@ -199,5 +200,26 @@ export async function getAssetDetail(id: string, versionNumber?: number): Promis
     comments: comments.data as Comment[],
     audit: audit.data as AuditEvent[],
     users: new Map((users.data as User[]).map((u) => [u.id, u])),
+  };
+}
+
+/** Raw rows for the dashboard; the numbers are computed in lib/metrics.ts. */
+export async function getMetricsInput(): Promise<Omit<MetricsInput, "today">> {
+  const [assets, events, versions, flags] = await Promise.all([
+    db().from("assets").select("id, status, launch_date"),
+    db().from("audit_events").select("asset_id, action, created_at").in("action", ["submitted", "approved"]),
+    db().from("asset_versions").select("id, asset_id"),
+    db().from("flags").select("version_id, rule_id, source, severity"),
+  ]);
+  if (assets.error) fail("assets", assets.error);
+  if (events.error) fail("audit events", events.error);
+  if (versions.error) fail("versions", versions.error);
+  if (flags.error) fail("flags", flags.error);
+
+  const assetOf = new Map(versions.data.map((v) => [v.id as string, v.asset_id as string]));
+  return {
+    assets: assets.data as MetricsInput["assets"],
+    events: events.data,
+    flags: flags.data.map((f) => ({ ...f, asset_id: assetOf.get(f.version_id) ?? "" })) as MetricsInput["flags"],
   };
 }
