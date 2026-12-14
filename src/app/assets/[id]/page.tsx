@@ -12,18 +12,23 @@ import { RiskSummary } from "@/components/risk-summary";
 import { formatDate, formatTimestamp } from "@/lib/dates";
 import { companyToday } from "@/lib/today";
 import { CHANNEL_LABEL, PRODUCT_LABEL } from "@/lib/domain";
-import { getAssetDetail, type AssetDetail, type Flag } from "@/lib/queries";
+import { getAssetDetail, type AssetDetail, type AuditEvent, type Flag } from "@/lib/queries";
 import { ROLE_HOME } from "@/lib/roles";
-import { getViewerRole } from "@/lib/viewer";
+import { getViewer } from "@/lib/viewer";
+import { CommentForm, DecisionPanel, FlagActions } from "./review-controls";
 
 async function AssetWorkspace({ params, searchParams }: PageProps<"/assets/[id]">) {
-  const [{ id }, query, role] = await Promise.all([params, searchParams, getViewerRole()]);
+  const [{ id }, query, viewer] = await Promise.all([params, searchParams, getViewer()]);
+  const role = viewer.role;
   const versionNumber = typeof query.v === "string" ? Number.parseInt(query.v, 10) : undefined;
   const [detail, today] = await Promise.all([getAssetDetail(id, versionNumber), companyToday()]);
   if (!detail) notFound();
 
   const { asset, version, flags, users } = detail;
   const isLatest = version.id === asset.latest_version_id;
+  const awaitingReview = asset.status === "submitted" || asset.status === "in_review";
+  // Decisions apply only to the latest version of an asset still under review.
+  const canDecide = role === "reviewer" && isLatest && awaitingReview;
   const located = flags.filter((f) => f.start_offset !== null && f.end_offset !== null);
   const missing = flags.filter((f) => f.start_offset === null || f.end_offset === null);
   const spans: CopySpan[] = located.map((f) => ({
@@ -57,6 +62,19 @@ async function AssetWorkspace({ params, searchParams }: PageProps<"/assets/[id]"
 
       <VersionBar detail={detail} isLatest={isLatest} />
       <RiskSummary flags={flags} />
+      {canDecide ? (
+        <DecisionPanel
+          assetId={asset.id}
+          versionId={version.id}
+          versionNumber={version.version_number}
+          assignedToMe={asset.assignee_id === viewer.id}
+          assigneeName={asset.assignee_id === viewer.id ? null : asset.assignee_name}
+          openBlockers={flags.filter((f) => f.severity === "blocker" && f.status === "open").length}
+          acceptedBlockers={flags.filter((f) => f.severity === "blocker" && f.status === "accepted").length}
+        />
+      ) : (
+        <StatusNote detail={detail} />
+      )}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
         <section className="h-fit rounded-xl border bg-card lg:sticky lg:top-6">
@@ -74,8 +92,8 @@ async function AssetWorkspace({ params, searchParams }: PageProps<"/assets/[id]"
             <EmptyState>The pre-screen found no issues in this version.</EmptyState>
           ) : (
             <>
-              <FlagGroup title="In the copy" flags={located} detail={detail} />
-              <FlagGroup title="Missing disclosures" flags={missing} detail={detail} />
+              <FlagGroup title="In the copy" flags={located} detail={detail} canResolve={canDecide} />
+              <FlagGroup title="Missing disclosures" flags={missing} detail={detail} canResolve={canDecide} />
             </>
           )}
         </section>
@@ -85,6 +103,7 @@ async function AssetWorkspace({ params, searchParams }: PageProps<"/assets/[id]"
         <section className="space-y-3 rounded-xl border bg-card p-4">
           <h2 className="text-sm font-semibold">Comments</h2>
           <Comments detail={detail} />
+          <CommentForm assetId={asset.id} versionId={version.id} />
         </section>
         <section className="space-y-3 rounded-xl border bg-card p-4">
           <h2 className="text-sm font-semibold">Activity</h2>
@@ -93,6 +112,31 @@ async function AssetWorkspace({ params, searchParams }: PageProps<"/assets/[id]"
       </div>
     </div>
   );
+}
+
+function lastEvent(audit: AuditEvent[], action: string): AuditEvent | undefined {
+  return audit.findLast((e) => e.action === action);
+}
+
+/** Where the asset stands when there is no decision to make here. */
+function StatusNote({ detail }: { detail: AssetDetail }) {
+  const { asset, audit, users } = detail;
+  const actor = (e?: AuditEvent) => (e?.actor_id ? users.get(e.actor_id)?.name : undefined) ?? "a reviewer";
+  let text: string | null = null;
+  let tone = "border-border bg-card";
+  if (asset.status === "approved") {
+    const e = lastEvent(audit, "approved");
+    const v = e?.metadata.version_number;
+    text = `Approved${v ? ` v${v}` : ""} by ${actor(e)}${e ? ` · ${formatTimestamp(e.created_at)}` : ""}. Any edit needs a new version and a new review.`;
+    tone = "border-emerald-200 bg-emerald-50 text-emerald-900";
+  } else if (asset.status === "changes_requested") {
+    const e = lastEvent(audit, "changes_requested");
+    text = `${actor(e)} requested changes${e ? ` · ${formatTimestamp(e.created_at)}` : ""}. Waiting for ${asset.created_by_name} to resubmit.`;
+    tone = "border-orange-200 bg-orange-50 text-orange-900";
+  } else {
+    text = asset.assignee_name ? `In review with ${asset.assignee_name}.` : "Waiting for a reviewer to pick it up.";
+  }
+  return <p className={cn("rounded-xl border px-4 py-3 text-sm", tone)}>{text}</p>;
 }
 
 function AssetFacts({ detail, today }: { detail: AssetDetail; today: string }) {
@@ -167,7 +211,7 @@ function VersionBar({ detail, isLatest }: { detail: AssetDetail; isLatest: boole
   );
 }
 
-function FlagGroup({ title, flags, detail }: { title: string; flags: Flag[]; detail: AssetDetail }) {
+function FlagGroup({ title, flags, detail, canResolve }: { title: string; flags: Flag[]; detail: AssetDetail; canResolve: boolean }) {
   if (flags.length === 0) return null;
   return (
     <div className="space-y-2">
@@ -175,7 +219,12 @@ function FlagGroup({ title, flags, detail }: { title: string; flags: Flag[]; det
         {title} <span className="tabular-nums">({flags.length})</span>
       </h3>
       {flags.map((flag) => (
-        <FlagCard key={flag.id} flag={flag} users={detail.users} />
+        <FlagCard
+          key={flag.id}
+          flag={flag}
+          users={detail.users}
+          actions={canResolve ? <FlagActions assetId={detail.asset.id} flagId={flag.id} severity={flag.severity} /> : undefined}
+        />
       ))}
     </div>
   );

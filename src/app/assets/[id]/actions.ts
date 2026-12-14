@@ -1,0 +1,100 @@
+"use server";
+
+/**
+ * Reviewer decisions and comments. Each action checks its input and the
+ * viewer's role, then calls one database function that checks its own
+ * preconditions, changes state and writes the audit event in one transaction.
+ * Server actions are public endpoints, so every argument is validated here.
+ */
+import { refresh, revalidatePath } from "next/cache";
+import { z } from "zod";
+import { db } from "@/lib/db";
+import { userMessage } from "@/lib/db-errors";
+import { getViewer, type Viewer } from "@/lib/viewer";
+
+export type ActionResult = { error?: string };
+
+const Id = z.uuid();
+const MAX_TEXT = 2000;
+const Text = (empty: string) =>
+  z.string().trim().min(1, empty).max(MAX_TEXT, `Keep it under ${MAX_TEXT.toLocaleString()} characters.`);
+
+async function asReviewer(): Promise<Viewer | ActionResult> {
+  const viewer = await getViewer();
+  return viewer.role === "reviewer" ? viewer : { error: "Only reviewers can do this. Switch to Reviewer in the header." };
+}
+
+function isViewer(v: Viewer | ActionResult): v is Viewer {
+  return "id" in v;
+}
+
+async function run(assetId: string, fn: string, args: Record<string, unknown>): Promise<ActionResult> {
+  const { error } = await db().rpc(fn, args);
+  if (error) return { error: userMessage(error) };
+  revalidatePath("/queue");
+  revalidatePath("/my-submissions");
+  revalidatePath(`/assets/${assetId}`);
+  refresh();
+  return {};
+}
+
+function invalid(result: { error: z.ZodError }): ActionResult {
+  return { error: result.error.issues[0]?.message ?? "Invalid input." };
+}
+
+export async function assignToMe(assetId: string): Promise<ActionResult> {
+  const parsed = Id.safeParse(assetId);
+  if (!parsed.success) return invalid(parsed);
+  const viewer = await asReviewer();
+  if (!isViewer(viewer)) return viewer;
+  return run(parsed.data, "assign_to_me", { p_actor: viewer.id, p_asset: parsed.data });
+}
+
+const ResolveInput = z.object({
+  assetId: Id,
+  flagId: Id,
+  decision: z.enum(["accepted", "dismissed"]),
+  note: z.string().trim().max(MAX_TEXT, `Keep it under ${MAX_TEXT.toLocaleString()} characters.`),
+});
+
+export async function resolveFlag(input: z.input<typeof ResolveInput>): Promise<ActionResult> {
+  const parsed = ResolveInput.safeParse(input);
+  if (!parsed.success) return invalid(parsed);
+  const viewer = await asReviewer();
+  if (!isViewer(viewer)) return viewer;
+  const { assetId, flagId, decision, note } = parsed.data;
+  return run(assetId, "resolve_flag", { p_actor: viewer.id, p_flag: flagId, p_decision: decision, p_note: note || null });
+}
+
+const DecisionInput = z.object({ assetId: Id, versionId: Id });
+
+export async function approveAsset(input: z.input<typeof DecisionInput>): Promise<ActionResult> {
+  const parsed = DecisionInput.safeParse(input);
+  if (!parsed.success) return invalid(parsed);
+  const viewer = await asReviewer();
+  if (!isViewer(viewer)) return viewer;
+  const { assetId, versionId } = parsed.data;
+  return run(assetId, "approve_asset", { p_actor: viewer.id, p_asset: assetId, p_version: versionId });
+}
+
+const RequestChangesInput = DecisionInput.extend({ comment: Text("Explain what needs to change.") });
+
+export async function requestChanges(input: z.input<typeof RequestChangesInput>): Promise<ActionResult> {
+  const parsed = RequestChangesInput.safeParse(input);
+  if (!parsed.success) return invalid(parsed);
+  const viewer = await asReviewer();
+  if (!isViewer(viewer)) return viewer;
+  const { assetId, versionId, comment } = parsed.data;
+  return run(assetId, "request_changes", { p_actor: viewer.id, p_asset: assetId, p_version: versionId, p_comment: comment });
+}
+
+const CommentInput = DecisionInput.extend({ body: Text("Write a comment first.") });
+
+/** Marketers and reviewers can both comment. */
+export async function addComment(input: z.input<typeof CommentInput>): Promise<ActionResult> {
+  const parsed = CommentInput.safeParse(input);
+  if (!parsed.success) return invalid(parsed);
+  const viewer = await getViewer();
+  const { assetId, versionId, body } = parsed.data;
+  return run(assetId, "add_comment", { p_actor: viewer.id, p_asset: assetId, p_version: versionId, p_body: body });
+}

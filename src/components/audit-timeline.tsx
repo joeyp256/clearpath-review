@@ -25,7 +25,8 @@ function describe(event: AuditEvent): { summary: string; detail?: string } {
     case "flag_dismissed": {
       const title = text(m.rule_id) ? flagDisplay(m.rule_id as string).title : "a flag";
       const verb = event.action === "flag_accepted" ? "accepted" : "dismissed";
-      return { summary: `${verb} ${m.severity === "blocker" ? "blocker" : "flag"} “${title}”`, detail: text(m.reason) };
+      // Some rule titles already contain quotes, so the title is set off with a colon instead.
+      return { summary: `${verb} ${m.severity === "blocker" ? "blocker" : "flag"}: ${title}`, detail: text(m.reason) };
     }
     case "changes_requested":
       return { summary: `requested changes on ${v || "this version"}` };

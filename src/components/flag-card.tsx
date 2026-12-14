@@ -5,7 +5,7 @@ import { formatTimestamp } from "@/lib/dates";
 import { flagDisplay } from "@/lib/flag-display";
 import type { Flag, User } from "@/lib/queries";
 
-export function FlagCard({ flag, users }: { flag: Flag; users: Map<string, User> }) {
+export function FlagCard({ flag, users, actions }: { flag: Flag; users: Map<string, User>; actions?: React.ReactNode }) {
   const display = flagDisplay(flag.rule_id);
   const resolver = flag.resolved_by ? users.get(flag.resolved_by)?.name : undefined;
   const dismissed = flag.status === "dismissed";
@@ -50,6 +50,7 @@ export function FlagCard({ flag, users }: { flag: Flag; users: Map<string, User>
           {flag.resolution_note ? <span className="mt-0.5 block italic">“{flag.resolution_note}”</span> : null}
         </p>
       ) : null}
+      {flag.status === "open" ? actions : null}
     </article>
   );
 }
