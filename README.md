@@ -6,7 +6,7 @@ A compliance review workspace for ClearPath Financial, a fictional online lender
 
 ## The problem
 
-ClearPath's compliance marketing team reviews in Excel and email, and it's slowing growth. In a workflow like that, the time goes to a few places:
+ClearPath's compliance marketing team reviews in Excel and email, and it's slowing growth.
 
 | Where review time goes today | What this product does about it |
 |---|---|
@@ -53,7 +53,7 @@ reviewer ──▶ comment · confirm or dismiss flags · request changes · app
                 └──▶ each action runs as one Postgres function: check, change state and write the audit event in one transaction
 ```
 
-**Rules engine** (`src/lib/rules.ts`). 16 illustrative rules for consumer-finance marketing, each with a severity, an explanation, a suggested fix and the regulation it comes from:
+**Rules engine** (`src/lib/rules.ts`). 16 illustrative rules for consumer-finance marketing, each with a severity, an explanation, a suggested fix and the regulation it comes from (this would most likely have major input from the team on what rules are important, this is a best guess from some googling): 
 
 - **Reg Z:** rates without an APR, closed-end and open-end triggering terms without the required disclosures, "fixed" claims
 - **Mortgage:** missing NMLS ID (SAFE Act) and Equal Housing statement
@@ -110,7 +110,6 @@ What this doesn't cover: injection aimed at a *human* reviewer (persuasive copy)
 
 - **Text review only.** Marketers paste the copy, fine print included. Most consumer-finance violations are in the words (Reg Z triggering terms, missing disclosures, approval claims). What this misses is whether a disclosure is "clear and conspicuous" (size, contrast, placement), and that's the first item under next steps.
 - **One review stage.** Compliance approves; legal and brand review aren't modelled.
-- **Partners don't log in.** In-house staff submit affiliate and creator copy and name the partner.
 - **The rules are illustrative**, written to show the approach. They aren't legal advice or a complete rulebook.
 - **Dates are in Pacific time**, where the compliance team works.
 - **Demo sign-in stands in for single sign-on.** Roles would come from the company directory.
