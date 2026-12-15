@@ -186,13 +186,11 @@ Implementation notes:
 2. **`/submit`** (marketer): form with title, product, channel, partner (shown only for affiliate), launch date and copy textarea. The rules run **live in the browser** as the marketer types (debounced), showing "3 issues found. Fix them now or submit anyway." Nothing is saved before submit. On submit the server runs the rules again (authoritative), then the LLM layer. This shift-left step is a big throughput win.
 3. **`/assets/[id]`** (review workspace):
    - Left: copy with flags highlighted, colored by severity. Clicking a highlight jumps to its flag.
-   - Right: flag cards with explanation, reference, suggested fix, and Accept / Dismiss (reason required for blockers).
+   - Right: tabs for Comments, Checks and Activity. Reviewers select text in the copy to comment on it. Each check has an explanation, reference, suggested fix, and Confirm issue / Dismiss (reason required for blockers).
    - Version picker, plus a **diff view** against the previous version.
-   - Comments thread.
    - Actions: Assign to me, Approve (disabled with a tooltip while any blocker is open or accepted) and Request changes (comment required).
    - AI review status: "AI review running…", or "AI review unavailable — rules check completed" with a Retry button.
-   - Audit log timeline at the bottom.
-4. **`/my-submissions`** (marketer): their assets and statuses, with a "Revise & resubmit" button on items that need changes.
+4. **`/submissions`** (marketer): their assets and statuses (Mine, or the marketing team's), with a "Revise & resubmit" button on items that need changes.
 5. **`/dashboard`** (amended: the compliance lead's page): what launches within 3 days without approval, each reviewer's open work and oldest wait, approvals per week, median time to approval, first-time approval rate, and how reviewers decided on each rule (confirmed vs dismissed), so noisy rules can be tuned.
 
 ---
@@ -234,9 +232,9 @@ The seed copy lives in fixtures files (`src/fixtures/seed-assets.ts`, used by th
 supabase/migrations/   schema, audit guard, queue view, state-change functions
 scripts/seed.ts        runs the rules engine over the fixtures and writes everything
 src/app/               login; (workspace)/ queue, submit, submissions, assets/[id], dashboard
-src/components/        ui/ (shadcn) plus highlighted-copy, flag-card, version-diff, audit-timeline, due-badge, site-sidebar
+src/components/        ui/ (shadcn) plus highlighted-copy, flag-card, version-diff, audit-timeline, badges, site-sidebar
 src/lib/               rules.ts (+ rules.test.ts), llm-review.ts, prescreen.ts, db.ts, viewer.ts, dates.ts
-src/fixtures/          seed-assets.ts, shared by the seed script and the tests
+src/fixtures/          seed-assets.ts and seed-history.ts (shared by the seed script and the tests), seed-ai-reviews.json
 ```
 
 ## Market check (Dec 14)
