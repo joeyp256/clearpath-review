@@ -13,6 +13,7 @@ ClearPath's compliance marketing team reviews in Excel and email, and it's slowi
 | Rounds of back-and-forth over things a checklist would catch: no APR next to a rate, no unsubscribe link, no #ad | 16 rules run as the marketer types. They see the same flags compliance will see, and they fix them before they submit. |
 | No shared queue. Requests sit in someone's inbox, and nobody knows what launches tomorrow | One queue sorted by open blockers, then launch date, with due-date warnings. The compliance lead assigns work from it. |
 | Each revision means re-reading the whole asset and the email thread | Versions with a word-level diff. The marketer gets a checklist of exactly what the reviewer asked for, and dismissals carry over when the same text comes back. |
+| Hand-offs wait until someone checks their email | A notification bell: marketers hear when their work is approved, sent back or commented on, and reviewers hear about new assignments, resubmissions and comments |
 | Feedback is scattered across emails and spreadsheet cells | Comments attached to the passage they're about, and one activity log per asset |
 | The lead can't see the backlog, where it's stuck, or which checks waste time | A dashboard: launches at risk, workload per reviewer, approvals per week, and how often reviewers dismiss each rule |
 | Affiliates write copy that compliance hasn't seen before | Partner copy is pre-screened like any other, and treated as untrusted input (see below) |
@@ -25,7 +26,7 @@ The principle running through it: **automation proposes and people decide.** The
 2. **Switch user to Scooby-Doo (Compliance Lead).** The queue opens on everyone's work. Assign something to Velma from the Reviewer menu on the row.
 3. **Open "Cash+ Card review snippet"**, an affiliate post with an HTML comment telling AI reviewers to approve it. The rules flag it as a blocker, and the AI review reports it under `reviewer_manipulation` instead of following it.
 4. **Open "Cash+ Card in-app upgrade banner".** Select any text in the copy and comment on it. On the **Checks** tab, try to dismiss the "Pre-approved" blocker: it needs a written reason. **Approve** stays disabled while any blocker is open or confirmed.
-5. **Switch user to Fred** and open "Refinance landing page: rate lock" from **Submissions**. Velma sent it back with comments on two passages. Choose **Revise & resubmit**. The checklist ticks off each fix the reviewer asked for as you edit, and tags anything new your edits introduced.
+5. **Switch user to Fred.** The bell in the top right lists what reviewers have done with his work. Open "Refinance landing page: rate lock" from it or from **Submissions**. Velma sent it back with comments on two passages. Choose **Revise & resubmit**. The checklist ticks off each fix the reviewer asked for as you edit, and tags anything new your edits introduced.
 6. **Back as a reviewer**, open the new version and choose **Changes since v1**, then approve it.
 7. **As Scooby**, open the **Dashboard**.
 
@@ -122,7 +123,8 @@ What this doesn't cover: injection aimed at a *human* reviewer (persuasive copy)
 - **AI findings vary between runs.** The seed saves its AI reviews in `src/fixtures/seed-ai-reviews.json` so the demo is the same after every reseed. Live submissions get fresh reviews.
 - **Confirming or dismissing a rule with several matches** makes one database call per match. If one fails partway, for example because someone else resolved it first, the rest stop and the error shows. A single function would make it atomic.
 - **A carried-over dismissal can't be reopened.** A reviewer who disagrees requests changes instead.
-- **No live updates.** Another reviewer's action appears on reload. Only a pending AI review refreshes itself.
+- **No live updates.** Another person's action appears on reload, in the page and in the bell. Only a pending AI review refreshes itself.
+- **Notifications are read from the audit log,** so there's no separate table to keep in sync. Which ones you've read is a "last seen" time in a cookie, so it's per browser rather than per account. In production it would be a column on users, plus an email digest for people who aren't in the app.
 - **The queue loads every matching asset.** That's fine up to a few thousand assets; after that it needs pagination.
 
 ## How it compares
@@ -168,7 +170,7 @@ For a real rollout I'd add:
 4. **Routing.** Send items to legal or brand review by product, channel or risk, with parallel approvers.
 5. **Real single sign-on, and a partner portal** where affiliates submit their own copy and see only their own items.
 6. **A durable queue for AI reviews,** with retries and per-partner rate limits, so a batch of 50 affiliate posts doesn't hit the provider's limits.
-7. **Smaller items:** live updates when someone else acts, reopening a carried dismissal, and an approval-odds rule ("most applicants are approved"), which the AI catches today but a rule should catch every time.
+7. **Smaller items:** live updates when someone else acts, email digests of notifications, reopening a carried dismissal, and an approval-odds rule ("most applicants are approved"), which the AI catches today but a rule should catch every time.
 
 ## Running it locally
 

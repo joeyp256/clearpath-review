@@ -1,6 +1,7 @@
 import "server-only";
 import type { MetricsInput } from "./metrics";
 import { db } from "./db";
+import { NOTIFICATION_ACTIONS, pickNotifications, type Notification, type NotificationEvent } from "./notifications";
 import type { AssetStatus, Channel, FlagStatus, ProductType, Severity } from "./domain";
 import type { Role } from "./roles";
 import { tallyFlags, verdictOf, type FlagTally, type Verdict } from "./verdict";
@@ -267,4 +268,46 @@ export async function getMetricsInput(): Promise<Omit<MetricsInput, "today" | "n
     events: events.data,
     flags: flags.data as MetricsInput["flags"],
   };
+}
+
+/**
+ * The viewer's notifications: recent actions by others on assets they
+ * submitted (marketers) or are assigned (reviewers). See lib/notifications.ts.
+ */
+export async function getNotifications(
+  viewer: { id: string; role: Role },
+  lastSeen: Date | null,
+  now: Date,
+): Promise<Notification[]> {
+  const mine = await db()
+    .from("assets")
+    .select("id, title")
+    .eq(viewer.role === "marketer" ? "created_by" : "assignee_id", viewer.id);
+  if (mine.error) fail("your assets", mine.error);
+  if (mine.data.length === 0) return [];
+
+  const [events, users] = await Promise.all([
+    db()
+      .from("audit_events")
+      .select("id, asset_id, actor_id, action, metadata, created_at")
+      .in("asset_id", mine.data.map((a) => a.id))
+      .in("action", [...NOTIFICATION_ACTIONS])
+      .neq("actor_id", viewer.id)
+      .order("created_at", { ascending: false })
+      .limit(60),
+    db().from("users").select("id, name"),
+  ]);
+  if (events.error) fail("notifications", events.error);
+  if (users.error) fail("users", users.error);
+
+  return pickNotifications(
+    events.data as NotificationEvent[],
+    viewer,
+    {
+      assets: new Map(mine.data.map((a) => [a.id as string, a.title as string])),
+      users: new Map(users.data.map((u) => [u.id as string, u.name as string])),
+    },
+    lastSeen,
+    now,
+  );
 }

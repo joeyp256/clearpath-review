@@ -100,7 +100,7 @@ async function AssetWorkspace({ params, searchParams }: PageProps<"/assets/[id]"
   return (
     // On large screens the workspace fills the window and each pane scrolls on its own.
     <div className="flex flex-col lg:h-dvh">
-      <header className="shrink-0 space-y-3 border-b px-4 py-4 md:px-6">
+      <header className="shrink-0 space-y-3 border-b py-4 pr-14 pl-4 md:pr-16 md:pl-6">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between lg:gap-8">
           <div className="min-w-0 flex-1 space-y-1">
             <Link href={homeFor(role)} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
