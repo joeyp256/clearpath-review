@@ -149,6 +149,18 @@ Where this goes further than what they describe:
 - dismissals that carry across versions
 - a dashboard view of which rules reviewers keep dismissing
 
+## Moving off the spreadsheet
+
+The team works from an Excel tracker today, so switching has to be easy. I didn't build an import, on purpose:
+
+- **Open items get resubmitted, not imported.** The tracker has one row per asset (name, owner, status, dates), but the copy itself lives in email attachments. A row without copy gives the rules, the AI and the reviewer nothing to check. On switch-over day, marketers paste the current copy of each open item into New submission, which gets them the pre-check and AI review straight away.
+- **History stays in the spreadsheet.** Past approvals remain in the old sheet as a read-only archive. Importing them would create versions without copy and audit entries for actions this system never saw, which would undercut the point of the audit log.
+
+For a real rollout I'd add:
+
+1. **An import for in-flight items**, using the tracker's columns plus a copy column. It would show a preview before saving anything, run the rules on every row, and put the AI reviews in a rate-limited queue so a batch of 50 doesn't hit the provider's limits. The uploaded file gets the same treatment as submitted copy: untrusted input.
+2. **A CSV export of the queue and the audit log**, for anyone who still reports from Excel and for examiners who ask for records. Cells that begin with `=`, `+`, `-` or `@` would be escaped, so exported ad copy can't run as a spreadsheet formula.
+
 ## What I'd build next
 
 1. **Monitor what actually goes live, especially on affiliate pages.** Partners can change approved copy. Crawl the live pages, compare them to the approved version, and flag drift. For a lender that markets through affiliates, this is the biggest gap.
